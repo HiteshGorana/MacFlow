@@ -4,6 +4,8 @@ public enum FlowBootstrapError: Error, Equatable {
     case alreadyListening
     case notListening
     case insertionUnavailable
+    case fallbackInsertionUnavailable
+    case clipboardUnavailable
     case startUnavailable
 }
 
@@ -16,6 +18,10 @@ extension FlowBootstrapError: LocalizedError {
             return "No active dictation session."
         case .insertionUnavailable:
             return "Insertion is currently unavailable."
+        case .fallbackInsertionUnavailable:
+            return "Fallback insertion is currently unavailable."
+        case .clipboardUnavailable:
+            return "Clipboard fallback is currently unavailable."
         case .startUnavailable:
             return "Speech service is unavailable."
         }
@@ -81,6 +87,28 @@ public final class StubInsertionService: InsertionService {
     public func insert(text: String) throws {
         guard !shouldFail else { throw FlowBootstrapError.insertionUnavailable }
         insertedValues.append(text)
+    }
+}
+
+public final class StubFallbackInsertionService: FallbackInsertionService {
+    public private(set) var fallbackInsertedValues: [String] = []
+    public private(set) var copiedValues: [String] = []
+    private let fallbackInsertShouldFail: Bool
+    private let copyShouldFail: Bool
+
+    public init(fallbackInsertShouldFail: Bool = false, copyShouldFail: Bool = false) {
+        self.fallbackInsertShouldFail = fallbackInsertShouldFail
+        self.copyShouldFail = copyShouldFail
+    }
+
+    public func insertUsingFallback(text: String, targetAppBundleId: String?) throws {
+        guard !fallbackInsertShouldFail else { throw FlowBootstrapError.fallbackInsertionUnavailable }
+        fallbackInsertedValues.append(text)
+    }
+
+    public func copyToClipboard(text: String) throws {
+        guard !copyShouldFail else { throw FlowBootstrapError.clipboardUnavailable }
+        copiedValues.append(text)
     }
 }
 

@@ -34,6 +34,7 @@ public struct ConfigPatch: Sendable, Equatable {
     public var partialTranscriptionEnabled: Bool?
     public var finalTranscriptCommitEnabled: Bool?
     public var accessibilityInsertionEnabled: Bool?
+    public var fallbackInsertionEnabled: Bool?
     public var enforceSingleSession: Bool?
     public var didCompletePermissionOnboarding: Bool?
 
@@ -44,6 +45,7 @@ public struct ConfigPatch: Sendable, Equatable {
         partialTranscriptionEnabled: Bool? = nil,
         finalTranscriptCommitEnabled: Bool? = nil,
         accessibilityInsertionEnabled: Bool? = nil,
+        fallbackInsertionEnabled: Bool? = nil,
         enforceSingleSession: Bool? = nil,
         didCompletePermissionOnboarding: Bool? = nil
     ) {
@@ -53,6 +55,7 @@ public struct ConfigPatch: Sendable, Equatable {
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
         self.finalTranscriptCommitEnabled = finalTranscriptCommitEnabled
         self.accessibilityInsertionEnabled = accessibilityInsertionEnabled
+        self.fallbackInsertionEnabled = fallbackInsertionEnabled
         self.enforceSingleSession = enforceSingleSession
         self.didCompletePermissionOnboarding = didCompletePermissionOnboarding
     }

@@ -21,6 +21,15 @@ public struct InsertionPlaceholderView: View {
             )
             .accessibilityLabel("Enable accessibility first insertion")
 
+            Toggle(
+                "Enable Fallback Insertion Path",
+                isOn: Binding(
+                    get: { container.fallbackInsertionEnabled },
+                    set: { container.setFallbackInsertionEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Enable fallback insertion path")
+
             StatusPill(title: insertionTitle, tone: insertionTone)
                 .accessibilityValue(insertionDescription)
 
@@ -43,6 +52,44 @@ public struct InsertionPlaceholderView: View {
                     .accessibilityLabel("Retry insertion recovery")
                 }
             }
+
+            StatusPill(title: fallbackTitle, tone: fallbackTone)
+                .accessibilityValue(fallbackDescription)
+
+            Text(fallbackDescription)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Fallback insertion status")
+
+            HStack(spacing: 10) {
+                Button("Fallback Insert") {
+                    _ = container.performFallbackInsert()
+                }
+                .disabled(container.fallbackBufferText?.isEmpty ?? true)
+                .accessibilityLabel("Run fallback insert")
+
+                Button("Fallback Copy") {
+                    _ = container.performFallbackCopy()
+                }
+                .disabled(container.fallbackBufferText?.isEmpty ?? true)
+                .accessibilityLabel("Copy transcript using fallback")
+            }
+
+            if let fallbackText = container.fallbackBufferText, !fallbackText.isEmpty {
+                Text("Fallback buffer: \(fallbackText)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+                    .accessibilityLabel("Fallback transcript buffer")
+            }
+
+            Text("Fallback inserts: \(container.fallbackInsertCount), copies: \(container.fallbackCopyCount)")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel(
+                    "Fallback insert count \(container.fallbackInsertCount), fallback copy count \(container.fallbackCopyCount)"
+                )
 
             Text("Attempts: \(container.insertionAttemptCount)")
                 .font(.caption2)
@@ -127,6 +174,65 @@ public struct InsertionPlaceholderView: View {
             return "Transcript inserted successfully."
         case .failed:
             return "Insertion failed. Retry or use fallback flow."
+        }
+    }
+
+    private var fallbackTitle: String {
+        switch container.fallbackInsertionState {
+        case .idle:
+            return "Fallback Idle"
+        case .available:
+            return "Fallback Available"
+        case .copying:
+            return "Copying Fallback"
+        case .copied:
+            return "Fallback Copied"
+        case .inserting:
+            return "Fallback Inserting"
+        case .inserted:
+            return "Fallback Inserted"
+        case .failed:
+            return "Fallback Failed"
+        }
+    }
+
+    private var fallbackTone: StatusPill.Tone {
+        switch container.fallbackInsertionState {
+        case .idle:
+            return .neutral
+        case .available, .copying, .inserting:
+            return .active
+        case .copied, .inserted:
+            return .success
+        case .failed:
+            return .error
+        }
+    }
+
+    private var fallbackDescription: String {
+        if let message = container.fallbackStatusMessage, !message.isEmpty {
+            return message
+        }
+
+        if !container.fallbackInsertionEnabled {
+            return "Fallback insertion is disabled."
+        }
+
+        switch container.fallbackInsertionState {
+        case .idle:
+            return "Fallback actions become available when direct insertion fails."
+        case .available:
+            return "Retry with fallback insert or copy transcript."
+        case .copying:
+            return "Copying transcript for manual paste."
+        case .copied:
+            return "Transcript copied successfully."
+        case .inserting:
+            return "Retrying insertion via fallback path."
+        case .inserted:
+            return "Fallback insertion succeeded."
+        case .failed:
+            return "Fallback action failed."
         }
     }
 }

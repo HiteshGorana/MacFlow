@@ -39,6 +39,7 @@ Expose insertion success/failure state and retry for recoverable errors.
 ### 7. Fallback Insertion Path
 If direct insertion fails, preserve text and allow fallback insert/copy behavior.  
 Prevents transcript loss.
+Expose explicit fallback state and one-click retry/copy actions in the insertion surface.
 
 ### 8. Permission Onboarding + Recovery
 Guide users through microphone, speech, and accessibility permissions.  

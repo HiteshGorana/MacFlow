@@ -30,6 +30,15 @@ public protocol InsertionService: AnyObject {
     func insert(text: String) throws
 }
 
+public protocol TargetedInsertionService: AnyObject {
+    func insert(text: String, targetAppBundleId: String?) throws
+}
+
+public protocol FallbackInsertionService: AnyObject {
+    func insertUsingFallback(text: String, targetAppBundleId: String?) throws
+    func copyToClipboard(text: String) throws
+}
+
 public protocol PermissionService: AnyObject {
     func status(for kind: PermissionKind) -> PermissionAuthorizationStatus
     @discardableResult

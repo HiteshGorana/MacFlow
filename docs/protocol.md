@@ -42,6 +42,7 @@ Fields:
   - `patch.preferOnDeviceRecognition: Bool?`
   - `patch.finalTranscriptCommitEnabled: Bool?`
   - `patch.accessibilityInsertionEnabled: Bool?`
+  - `patch.fallbackInsertionEnabled: Bool?`
 - `source`: `settings | startup | migration`
 
 ## 5. Events
@@ -80,6 +81,7 @@ Fields:
 Behavior notes:
 - `method=accessibility` is the v1 default insertion path.
 - `targetAppBundleId` is included when the focused-app target is known.
+- `method=fallback` is emitted for fallback insert or fallback copy actions after accessibility failure.
 
 ### `error`
 Operational error surfaced to UI/diagnostics.

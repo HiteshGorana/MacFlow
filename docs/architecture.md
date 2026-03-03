@@ -44,6 +44,7 @@ SwiftUI App (macos/App)
 - `AudioCaptureService`: manages `AVAudioEngine` taps and deterministic start/stop.
 - `InsertionService`: performs Accessibility insertion and fallback flow.
   Emits insertion status with target-app metadata when available.
+  On accessibility failure, transcript is buffered for fallback insert/copy actions.
 - `PermissionService`: tracks microphone/speech/accessibility authorization states.
 - `ConfigStore`: persists user settings and runtime defaults.
 - `DiagnosticsService`: local-only performance and failure logging.

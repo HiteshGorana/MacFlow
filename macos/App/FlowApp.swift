@@ -1,16 +1,38 @@
+import AppKit
 import FlowCore
 import FlowFeatures
 import SwiftUI
 
 @main
 struct FlowApp: App {
-    @StateObject private var container = AppContainer(
-        speechService: StubSpeechService(),
-        insertionService: StubInsertionService(),
-        permissionService: NativePermissionService(),
-        diagnosticsService: LocalDiagnosticsService(),
-        configStore: InMemoryConfigStore()
-    )
+    @StateObject private var container: AppContainer
+    private let hotkeyMonitor: GlobalHotkeyMonitor
+
+    init() {
+        let speechService = NativeSpeechService()
+        let insertionService = NativeInsertionService()
+        let appContainer = AppContainer(
+            speechService: speechService,
+            insertionService: insertionService,
+            fallbackInsertionService: insertionService,
+            permissionService: NativePermissionService(),
+            diagnosticsService: LocalDiagnosticsService(),
+            configStore: InMemoryConfigStore(),
+            autoFallbackOnInsertionFailure: true
+        )
+        _container = StateObject(wrappedValue: appContainer)
+
+        hotkeyMonitor = GlobalHotkeyMonitor(
+            onPress: {
+                let targetApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+                appContainer.beginHoldToTalk(triggerSource: .hotkey, targetAppBundleId: targetApp)
+            },
+            onRelease: {
+                appContainer.endHoldToTalk(reason: .userRelease)
+            }
+        )
+        hotkeyMonitor.start()
+    }
 
     var body: some Scene {
         MenuBarExtra("Flow", systemImage: container.isListening ? "mic.fill" : "mic") {

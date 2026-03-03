@@ -12,12 +12,18 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var partialTranscriptionEnabled: Bool
     @Published public private(set) var finalTranscriptCommitEnabled: Bool
     @Published public private(set) var accessibilityInsertionEnabled: Bool
+    @Published public private(set) var fallbackInsertionEnabled: Bool
     @Published public private(set) var insertionState: InsertionExecutionState = .idle
     @Published public private(set) var insertionStatusMessage: String?
     @Published public private(set) var insertionAttemptCount = 0
     @Published public private(set) var lastInsertionMethod: InsertionMethod?
     @Published public private(set) var lastInsertionTargetAppBundleId: String?
     @Published public private(set) var lastInsertedText = ""
+    @Published public private(set) var fallbackInsertionState: FallbackInsertionState = .idle
+    @Published public private(set) var fallbackStatusMessage: String?
+    @Published public private(set) var fallbackBufferText: String?
+    @Published public private(set) var fallbackInsertCount = 0
+    @Published public private(set) var fallbackCopyCount = 0
     @Published public private(set) var isHoldToTalkActive = false
     @Published public private(set) var lastHoldToTalkDurationMs: Int?
     @Published public private(set) var partialTranscript = ""
@@ -41,6 +47,7 @@ public final class AppContainer: ObservableObject {
 
     public let speechService: SpeechService
     public let insertionService: InsertionService
+    public let fallbackInsertionService: FallbackInsertionService
     public let permissionService: PermissionService
     public let diagnosticsService: DiagnosticsService
     public let configStore: ConfigStore
@@ -51,31 +58,38 @@ public final class AppContainer: ObservableObject {
     private var holdToTalkStartedAtMs: Int64?
     private var dictationStartedAtMs: Int64?
     private var activeTargetAppBundleId: String?
+    private var fallbackTargetAppBundleId: String?
     private var finalizedSessionIds = Set<UUID>()
     private var finalizedSessionOrder: [UUID] = []
+    private let autoFallbackOnInsertionFailure: Bool
     private let timestampProvider: () -> Int64
 
     public init(
         speechService: SpeechService = StubSpeechService(),
         insertionService: InsertionService = StubInsertionService(),
+        fallbackInsertionService: FallbackInsertionService = StubFallbackInsertionService(),
         permissionService: PermissionService = StubPermissionService(),
         diagnosticsService: DiagnosticsService = LocalDiagnosticsService(),
         configStore: ConfigStore = InMemoryConfigStore(),
+        autoFallbackOnInsertionFailure: Bool = false,
         timestampProvider: @escaping () -> Int64 = {
             Int64(Date().timeIntervalSince1970 * 1000)
         }
     ) {
         self.speechService = speechService
         self.insertionService = insertionService
+        self.fallbackInsertionService = fallbackInsertionService
         self.permissionService = permissionService
         self.diagnosticsService = diagnosticsService
         self.configStore = configStore
+        self.autoFallbackOnInsertionFailure = autoFallbackOnInsertionFailure
         self.timestampProvider = timestampProvider
         self.preferOnDeviceRecognition = configStore.config.preferOnDeviceRecognition
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
         self.finalTranscriptCommitEnabled = configStore.config.finalTranscriptCommitEnabled
         self.accessibilityInsertionEnabled = configStore.config.accessibilityInsertionEnabled
+        self.fallbackInsertionEnabled = configStore.config.fallbackInsertionEnabled
 
         if let streamingService = speechService as? PartialTranscriptionStreamingService {
             streamingService.partialTranscriptHandler = { [weak self] text, stability in
@@ -148,6 +162,7 @@ public final class AppContainer: ObservableObject {
             finalTranscriptCommitMessage = nil
             insertionState = .idle
             insertionStatusMessage = nil
+            clearFallbackBuffer(reason: "dictation started")
             pruneExpiredTranscriptSnippets()
             lastError = nil
             currentErrorEvent = nil
@@ -359,6 +374,7 @@ public final class AppContainer: ObservableObject {
             }
             insertionState = .idle
             insertionStatusMessage = "Transcript committed without insertion."
+            clearFallbackBuffer(reason: "insertion not requested")
             diagnosticsService.log(.info("transcript.final.committed_no_insert"))
             return
         }
@@ -638,6 +654,72 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    public func setFallbackInsertionEnabled(_ isEnabled: Bool) {
+        fallbackInsertionEnabled = isEnabled
+        if !isEnabled {
+            clearFallbackBuffer(reason: "fallback disabled")
+        }
+
+        var config = configStore.config
+        config.fallbackInsertionEnabled = isEnabled
+        configStore.config = config
+
+        do {
+            try configStore.save()
+            appendConfigUpdateCommand(
+                patch: ConfigPatch(fallbackInsertionEnabled: isEnabled),
+                source: .settings
+            )
+            diagnosticsService.log(.info("config.update.fallbackInsertionEnabled:\(isEnabled)"))
+        } catch {
+            setError(
+                "Unable to save fallback insertion preference.",
+                sessionId: nil,
+                code: FlowErrorCode.configSaveFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry after checking local storage permissions."
+            )
+        }
+    }
+
+    @discardableResult
+    public func performFallbackInsert() -> Bool {
+        guard fallbackInsertionEnabled else {
+            fallbackInsertionState = .failed
+            fallbackStatusMessage = "Fallback insertion is disabled."
+            return false
+        }
+        guard let text = fallbackBufferText, !text.isEmpty else {
+            fallbackStatusMessage = "No transcript available for fallback insertion."
+            return false
+        }
+        let sessionId = lastCompletedSessionId ?? resolvedSessionIdForEvent()
+        return executeFallbackInsert(
+            text: text,
+            sessionId: sessionId,
+            targetAppBundleId: fallbackTargetAppBundleId
+        )
+    }
+
+    @discardableResult
+    public func performFallbackCopy() -> Bool {
+        guard fallbackInsertionEnabled else {
+            fallbackInsertionState = .failed
+            fallbackStatusMessage = "Fallback insertion is disabled."
+            return false
+        }
+        guard let text = fallbackBufferText, !text.isEmpty else {
+            fallbackStatusMessage = "No transcript available to copy."
+            return false
+        }
+        let sessionId = lastCompletedSessionId ?? resolvedSessionIdForEvent()
+        return executeFallbackCopy(
+            text: text,
+            sessionId: sessionId,
+            targetAppBundleId: fallbackTargetAppBundleId
+        )
+    }
+
     public func setPreferOnDeviceRecognition(_ isEnabled: Bool) {
         preferOnDeviceRecognition = isEnabled
 
@@ -723,6 +805,9 @@ public final class AppContainer: ObservableObject {
             }
             return false
         case .insertionFailed:
+            if performFallbackInsert() {
+                return true
+            }
             dismissCurrentError()
             return true
         case .configSaveFailed:
@@ -879,6 +964,7 @@ public final class AppContainer: ObservableObject {
         insertionAttemptCount += 1
         insertionState = .inserting
         insertionStatusMessage = "Inserting transcript via Accessibility..."
+        fallbackStatusMessage = nil
 
         guard accessibilityInsertionEnabled else {
             insertionState = .failed
@@ -899,6 +985,7 @@ public final class AppContainer: ObservableObject {
                     )
                 )
             )
+            armFallbackBuffer(text: text, targetAppBundleId: targetAppBundleId)
             setError(
                 "Accessibility insertion is disabled.",
                 sessionId: sessionId,
@@ -911,7 +998,11 @@ public final class AppContainer: ObservableObject {
         }
 
         do {
-            try insertionService.insert(text: text)
+            if let targetedInsertion = insertionService as? TargetedInsertionService {
+                try targetedInsertion.insert(text: text, targetAppBundleId: targetAppBundleId)
+            } else {
+                try insertionService.insert(text: text)
+            }
             lastError = nil
             currentErrorEvent = nil
             lastCompletedSessionId = sessionId
@@ -921,6 +1012,7 @@ public final class AppContainer: ObservableObject {
                 finalTranscriptCommitState = .committed
                 finalTranscriptCommitMessage = "Final transcript inserted."
             }
+            clearFallbackBuffer(reason: "accessibility insertion succeeded")
             if !isListening {
                 sessionState = .completed(sessionId: sessionId)
             }
@@ -956,6 +1048,34 @@ public final class AppContainer: ObservableObject {
                     )
                 )
             )
+            armFallbackBuffer(text: text, targetAppBundleId: targetAppBundleId)
+
+            if autoFallbackOnInsertionFailure, fallbackInsertionEnabled {
+                if executeFallbackInsert(
+                    text: text,
+                    sessionId: sessionId,
+                    targetAppBundleId: targetAppBundleId
+                ) {
+                    if updatesFinalCommitState {
+                        finalTranscriptCommitState = .committed
+                        finalTranscriptCommitMessage = "Final transcript inserted via fallback."
+                    }
+                    return
+                }
+
+                if executeFallbackCopy(
+                    text: text,
+                    sessionId: sessionId,
+                    targetAppBundleId: targetAppBundleId
+                ) {
+                    if updatesFinalCommitState {
+                        finalTranscriptCommitState = .committed
+                        finalTranscriptCommitMessage = "Final transcript copied for manual paste."
+                    }
+                    return
+                }
+            }
+
             setError(
                 "Insertion failed: \(error.localizedDescription)",
                 sessionId: sessionId,
@@ -964,6 +1084,155 @@ public final class AppContainer: ObservableObject {
                 recommendedAction: "Use fallback insertion or copy transcript."
             )
             diagnosticsService.log(.error("insertion.result.failure"))
+        }
+    }
+
+    private func armFallbackBuffer(text: String, targetAppBundleId: String?) {
+        guard fallbackInsertionEnabled else {
+            fallbackInsertionState = .idle
+            fallbackStatusMessage = "Fallback insertion is disabled."
+            fallbackBufferText = text
+            fallbackTargetAppBundleId = targetAppBundleId
+            return
+        }
+        fallbackBufferText = text
+        fallbackTargetAppBundleId = targetAppBundleId
+        fallbackInsertionState = .available
+        fallbackStatusMessage = "Fallback ready: insert again or copy transcript."
+        diagnosticsService.log(.info("fallback.buffer.armed"))
+    }
+
+    private func clearFallbackBuffer(reason: String) {
+        fallbackBufferText = nil
+        fallbackTargetAppBundleId = nil
+        fallbackInsertionState = .idle
+        fallbackStatusMessage = "No fallback action needed."
+        diagnosticsService.log(.info("fallback.buffer.cleared:\(reason)"))
+    }
+
+    @discardableResult
+    private func executeFallbackInsert(
+        text: String,
+        sessionId: UUID,
+        targetAppBundleId: String?
+    ) -> Bool {
+        fallbackInsertionState = .inserting
+        fallbackStatusMessage = "Inserting using fallback path..."
+        fallbackInsertCount += 1
+
+        do {
+            try fallbackInsertionService.insertUsingFallback(text: text, targetAppBundleId: targetAppBundleId)
+            lastError = nil
+            currentErrorEvent = nil
+            insertionState = .success
+            insertionStatusMessage = "Fallback insertion succeeded."
+            lastInsertionMethod = .fallback
+            lastInsertionTargetAppBundleId = targetAppBundleId
+            lastInsertedText = text
+            fallbackInsertionState = .inserted
+            fallbackStatusMessage = "Fallback insertion completed."
+            appendEvent(
+                .insertionResult(
+                    InsertionResultEvent(
+                        sessionId: sessionId,
+                        timestampMs: currentTimestampMs(),
+                        success: true,
+                        method: .fallback,
+                        targetAppBundleId: targetAppBundleId
+                    )
+                )
+            )
+            diagnosticsService.log(.info("insertion.fallback.insert.success"))
+            return true
+        } catch {
+            insertionState = .failed
+            insertionStatusMessage = "Fallback insertion failed."
+            fallbackInsertionState = .failed
+            fallbackStatusMessage = "Fallback insertion failed."
+            appendEvent(
+                .insertionResult(
+                    InsertionResultEvent(
+                        sessionId: sessionId,
+                        timestampMs: currentTimestampMs(),
+                        success: false,
+                        method: .fallback,
+                        targetAppBundleId: targetAppBundleId,
+                        errorCode: "fallback_insert_failed"
+                    )
+                )
+            )
+            setError(
+                "Fallback insertion failed: \(error.localizedDescription)",
+                sessionId: sessionId,
+                code: FlowErrorCode.insertionFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Copy transcript and paste manually."
+            )
+            diagnosticsService.log(.error("insertion.fallback.insert.failure"))
+            return false
+        }
+    }
+
+    @discardableResult
+    private func executeFallbackCopy(
+        text: String,
+        sessionId: UUID,
+        targetAppBundleId: String?
+    ) -> Bool {
+        fallbackInsertionState = .copying
+        fallbackStatusMessage = "Copying transcript to clipboard..."
+        fallbackCopyCount += 1
+
+        do {
+            try fallbackInsertionService.copyToClipboard(text: text)
+            lastError = nil
+            currentErrorEvent = nil
+            insertionState = .success
+            insertionStatusMessage = "Transcript copied for manual paste."
+            lastInsertionMethod = .fallback
+            lastInsertionTargetAppBundleId = targetAppBundleId
+            lastInsertedText = text
+            fallbackInsertionState = .copied
+            fallbackStatusMessage = "Copied transcript to clipboard."
+            appendEvent(
+                .insertionResult(
+                    InsertionResultEvent(
+                        sessionId: sessionId,
+                        timestampMs: currentTimestampMs(),
+                        success: true,
+                        method: .fallback,
+                        targetAppBundleId: targetAppBundleId
+                    )
+                )
+            )
+            diagnosticsService.log(.info("insertion.fallback.copy.success"))
+            return true
+        } catch {
+            insertionState = .failed
+            insertionStatusMessage = "Fallback copy failed."
+            fallbackInsertionState = .failed
+            fallbackStatusMessage = "Fallback copy failed."
+            appendEvent(
+                .insertionResult(
+                    InsertionResultEvent(
+                        sessionId: sessionId,
+                        timestampMs: currentTimestampMs(),
+                        success: false,
+                        method: .fallback,
+                        targetAppBundleId: targetAppBundleId,
+                        errorCode: "fallback_copy_failed"
+                    )
+                )
+            )
+            setError(
+                "Fallback copy failed: \(error.localizedDescription)",
+                sessionId: sessionId,
+                code: FlowErrorCode.insertionFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry fallback copy or manual retry."
+            )
+            diagnosticsService.log(.error("insertion.fallback.copy.failure"))
+            return false
         }
     }
 

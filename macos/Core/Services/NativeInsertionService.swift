@@ -1,0 +1,166 @@
+import AppKit
+import ApplicationServices
+import Foundation
+
+public final class NativeInsertionService: InsertionService, TargetedInsertionService, FallbackInsertionService {
+    public init() {}
+
+    public func insert(text: String) throws {
+        try insert(text: text, targetAppBundleId: nil)
+    }
+
+    public func insert(text: String, targetAppBundleId: String?) throws {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        guard try insertViaFocusedElement(trimmed, targetAppBundleId: targetAppBundleId) else {
+            throw FlowBootstrapError.insertionUnavailable
+        }
+    }
+
+    public func insertUsingFallback(text: String, targetAppBundleId: String?) throws {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        try copyToClipboard(text: trimmed)
+        guard sendPasteShortcut(to: targetAppBundleId) else {
+            throw FlowBootstrapError.fallbackInsertionUnavailable
+        }
+    }
+
+    public func copyToClipboard(text: String) throws {
+        guard !text.isEmpty else { return }
+        let pasteboard = NSPasteboard.general
+        _ = pasteboard.clearContents()
+        guard pasteboard.setString(text, forType: .string) else {
+            throw FlowBootstrapError.clipboardUnavailable
+        }
+    }
+
+    private func insertViaFocusedElement(_ text: String, targetAppBundleId: String?) throws -> Bool {
+        guard let focusedElement = resolveFocusedElement(targetAppBundleId: targetAppBundleId) else {
+            return false
+        }
+
+        // Preferred path: replace current selection with transcript text.
+        let selectedStatus = AXUIElementSetAttributeValue(
+            focusedElement,
+            kAXSelectedTextAttribute as CFString,
+            text as CFTypeRef
+        )
+        if selectedStatus == .success {
+            return true
+        }
+
+        // Fallback AX path: rewrite value + selection range.
+        var valueRef: CFTypeRef?
+        let valueStatus = AXUIElementCopyAttributeValue(
+            focusedElement,
+            kAXValueAttribute as CFString,
+            &valueRef
+        )
+
+        var selectedRangeRef: CFTypeRef?
+        let rangeStatus = AXUIElementCopyAttributeValue(
+            focusedElement,
+            kAXSelectedTextRangeAttribute as CFString,
+            &selectedRangeRef
+        )
+
+        guard valueStatus == .success,
+            let currentValue = valueRef as? String,
+            rangeStatus == .success,
+            let selectedRangeRef,
+            CFGetTypeID(selectedRangeRef) == AXValueGetTypeID()
+        else {
+            return false
+        }
+
+        let selectedRangeValue = unsafeDowncast(selectedRangeRef, to: AXValue.self)
+        guard
+            AXValueGetType(selectedRangeValue) == .cfRange
+        else {
+            return false
+        }
+
+        var selectedRange = CFRange()
+        guard AXValueGetValue(selectedRangeValue, .cfRange, &selectedRange) else { return false }
+
+        let nsValue = currentValue as NSString
+        let safeLocation = max(0, min(selectedRange.location, nsValue.length))
+        let safeLength = max(0, min(selectedRange.length, nsValue.length - safeLocation))
+        let safeRange = NSRange(location: safeLocation, length: safeLength)
+
+        let updated = nsValue.replacingCharacters(in: safeRange, with: text)
+        let setValueStatus = AXUIElementSetAttributeValue(
+            focusedElement,
+            kAXValueAttribute as CFString,
+            updated as CFTypeRef
+        )
+        guard setValueStatus == .success else { return false }
+
+        var newCursorRange = CFRange(location: safeLocation + (text as NSString).length, length: 0)
+        guard let newRangeValue = AXValueCreate(.cfRange, &newCursorRange) else { return true }
+
+        _ = AXUIElementSetAttributeValue(
+            focusedElement,
+            kAXSelectedTextRangeAttribute as CFString,
+            newRangeValue
+        )
+
+        return true
+    }
+
+    private func resolveFocusedElement(targetAppBundleId: String?) -> AXUIElement? {
+        if let targetAppBundleId,
+            let targetApp = NSRunningApplication.runningApplications(withBundleIdentifier: targetAppBundleId).first
+        {
+            let appElement = AXUIElementCreateApplication(pid_t(targetApp.processIdentifier))
+            var appFocusedRef: CFTypeRef?
+            let appFocusedStatus = AXUIElementCopyAttributeValue(
+                appElement,
+                kAXFocusedUIElementAttribute as CFString,
+                &appFocusedRef
+            )
+            if appFocusedStatus == .success,
+                let appFocusedRef,
+                CFGetTypeID(appFocusedRef) == AXUIElementGetTypeID()
+            {
+                return unsafeDowncast(appFocusedRef, to: AXUIElement.self)
+            }
+        }
+
+        let systemWide = AXUIElementCreateSystemWide()
+        var focusedRef: CFTypeRef?
+        let focusedStatus = AXUIElementCopyAttributeValue(
+            systemWide,
+            kAXFocusedUIElementAttribute as CFString,
+            &focusedRef
+        )
+        guard focusedStatus == .success, let focusedRef, CFGetTypeID(focusedRef) == AXUIElementGetTypeID() else {
+            return nil
+        }
+        return unsafeDowncast(focusedRef, to: AXUIElement.self)
+    }
+
+    private func sendPasteShortcut(to targetAppBundleId: String?) -> Bool {
+        if let targetAppBundleId,
+            let targetApp = NSRunningApplication.runningApplications(withBundleIdentifier: targetAppBundleId).first
+        {
+            targetApp.activate(options: [])
+        }
+
+        guard let source = CGEventSource(stateID: .combinedSessionState),
+            let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
+            let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false)
+        else {
+            return false
+        }
+
+        keyDown.flags = .maskCommand
+        keyUp.flags = .maskCommand
+        keyDown.post(tap: .cghidEventTap)
+        keyUp.post(tap: .cghidEventTap)
+        return true
+    }
+}
