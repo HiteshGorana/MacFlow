@@ -60,13 +60,13 @@ Store at most 3 recent snippets with 24-hour expiry; rotate diagnostics at 7 day
 ### 13. Performance Baseline
 Target p50 first partial `<300ms`, p95 `<500ms`, low idle overhead, and stable long sessions.
 
+### 14. Menu Bar Recent Snippets
+Show recent local snippets for quick reuse in repeated workflows.
+
 ## v1.1 (Planned Enhancements)
 
-### 14. Quick Entry Panel
+### 15. Quick Entry Panel
 Add a compact, keyboard-first quick entry surface for manual open/edit/insert flow.
-
-### 15. Menu Bar Recent Snippets
-Show recent local snippets for quick reuse in repeated workflows.
 
 ### 16. Post-Insert Undo
 Allow undo of most recent insertion for a short window (3-5 seconds).

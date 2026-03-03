@@ -6,7 +6,7 @@ Show recent local snippets for quick reuse in repeated workflows.
 This PRD defines requirements for **Menu Bar Recent Snippets** in Flow (macOS-native, Swift + SwiftUI). The goal is to improve dictation quality, reliability, and usability for a mixed audience.
 
 ## 2. Goals
-- Deliver Menu Bar Recent Snippets in **v1.1** scope.
+- Deliver Menu Bar Recent Snippets in **v1** scope.
 - Reduce friction in the dictation workflow.
 - Keep behavior aligned with architecture, protocol, and UX standards.
 

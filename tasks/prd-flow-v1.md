@@ -21,10 +21,10 @@ Scope and defaults used:
 - [prd-local-diagnostics.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-local-diagnostics.md)
 - [prd-privacy-and-retention-baseline.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-privacy-and-retention-baseline.md)
 - [prd-performance-baseline.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-performance-baseline.md)
+- [prd-menu-bar-recent-snippets.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-menu-bar-recent-snippets.md)
 
 ## v1.1 PRDs
 - [prd-quick-entry-panel.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-quick-entry-panel.md)
-- [prd-menu-bar-recent-snippets.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-menu-bar-recent-snippets.md)
 - [prd-post-insert-undo.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-post-insert-undo.md)
 - [prd-recovery-keyboard-shortcuts.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-recovery-keyboard-shortcuts.md)
 

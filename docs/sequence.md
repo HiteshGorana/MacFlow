@@ -52,6 +52,7 @@ Exit criteria:
 - `tasks-configurable-settings.md`
 - `tasks-local-diagnostics.md`
 - `tasks-privacy-and-retention-baseline.md`
+- `tasks-menu-bar-recent-snippets.md`
 
 Exit criteria:
 - Settings persist across restarts.
@@ -80,9 +81,8 @@ Exit criteria:
 ## 6. v1.1 Sequence
 Start only after v1 stabilization:
 1. `tasks-quick-entry-panel.md`
-2. `tasks-menu-bar-recent-snippets.md`
-3. `tasks-post-insert-undo.md`
-4. `tasks-recovery-keyboard-shortcuts.md`
+2. `tasks-post-insert-undo.md`
+3. `tasks-recovery-keyboard-shortcuts.md`
 
 ## 7. Later Sequence (Exploratory)
 1. `tasks-confidence-based-highlighting.md`

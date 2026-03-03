@@ -14,8 +14,8 @@ Design direction combines:
 5. Native-first UI: SwiftUI components and macOS interaction conventions.
 
 ## 3. Release Scope
-- `v1`: menu bar app, floating dictation bar, settings window, onboarding/recovery UX.
-- `v1.1`: quick entry panel, post-insert undo, snippet reuse enhancements.
+- `v1`: menu bar app (including recent snippets), floating dictation bar, settings window, onboarding/recovery UX.
+- `v1.1`: quick entry panel, post-insert undo.
 - `later`: optional hands-free mode and confidence-based transcript decoration.
 
 ## 4. Core UI Surfaces

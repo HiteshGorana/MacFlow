@@ -5,12 +5,12 @@
 - tests/unit/menu-bar-recent-snippetsTests.swift - Unit tests for core logic and state transitions.
 - tests/integration/menu-bar-recent-snippetsIntegrationTests.swift - Integration coverage for happy path and recovery path.
 - docs/protocol.md - Command/event contract updates if message behavior changes.
-- docs/features.md - Scope verification (v1.1) and behavior alignment.
+- docs/features.md - Scope verification (v1) and behavior alignment.
 
 ### Notes
 
 - This task file is generated from tasks/prd-menu-bar-recent-snippets.md.
-- Release scope target: v1.1.
+- Release scope target: v1.
 - Keep implementation aligned with docs/architecture.md and docs/ui-ux.md.
 
 ## Instructions for Completing Tasks
@@ -25,7 +25,7 @@ Update this file after each sub-task completion.
 
 - [ ] 1.0 Review PRD and lock acceptance criteria for Menu Bar Recent Snippets
   - [ ] 1.1 Read tasks/prd-menu-bar-recent-snippets.md and copy acceptance criteria into implementation notes.
-  - [ ] 1.2 Confirm in-scope and out-of-scope behavior against docs/features.md (v1.1).
+  - [ ] 1.2 Confirm in-scope and out-of-scope behavior against docs/features.md (v1).
   - [ ] 1.3 Identify protocol, UX, and architecture dependencies before coding.
 
 - [ ] 2.0 Implement core Menu Bar Recent Snippets behavior in macOS modules

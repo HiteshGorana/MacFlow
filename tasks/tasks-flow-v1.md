@@ -16,10 +16,10 @@ This index links task files generated from all feature PRDs.
 - tasks-local-diagnostics.md
 - tasks-privacy-and-retention-baseline.md
 - tasks-performance-baseline.md
+- tasks-menu-bar-recent-snippets.md
 
 ## v1.1
 - tasks-quick-entry-panel.md
-- tasks-menu-bar-recent-snippets.md
 - tasks-post-insert-undo.md
 - tasks-recovery-keyboard-shortcuts.md
 
