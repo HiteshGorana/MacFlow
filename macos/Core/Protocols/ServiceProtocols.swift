@@ -31,6 +31,10 @@ public protocol PartialTranscriptionStreamingService: AnyObject {
     var partialTranscriptHandler: ((String, Double) -> Void)? { get set }
 }
 
+public protocol RawAudioStoragePolicyReportingSpeechService: AnyObject {
+    var storesRawAudioByDefault: Bool { get }
+}
+
 public protocol InsertionService: AnyObject {
     func insert(text: String) throws
 }

@@ -6,6 +6,7 @@ public final class NativeSpeechService:
     SpeechService,
     OnDeviceRecognitionConfigurableSpeechService,
     LanguageConfigurableSpeechService,
+    RawAudioStoragePolicyReportingSpeechService,
     PartialTranscriptionStreamingService
 {
     public var partialTranscriptHandler: ((String, Double) -> Void)?
@@ -14,6 +15,7 @@ public final class NativeSpeechService:
         recognizer?.supportsOnDeviceRecognition ?? false
     }
 
+    public let storesRawAudioByDefault = false
     public private(set) var prefersOnDeviceRecognition: Bool = true
     public private(set) var languageCode: String
 

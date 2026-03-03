@@ -32,6 +32,7 @@ public final class StubSpeechService:
     SpeechService,
     OnDeviceRecognitionConfigurableSpeechService,
     LanguageConfigurableSpeechService,
+    RawAudioStoragePolicyReportingSpeechService,
     PartialTranscriptionStreamingService
 {
     private var isActive = false
@@ -43,18 +44,21 @@ public final class StubSpeechService:
     public private(set) var preferenceUpdateCount = 0
     public private(set) var languageCode: String
     public private(set) var languageUpdateCount = 0
+    public let storesRawAudioByDefault: Bool
     public var partialTranscriptHandler: ((String, Double) -> Void)?
 
     public init(
         startShouldFail: Bool = false,
         supportsOnDeviceRecognition: Bool = true,
         prefersOnDeviceRecognition: Bool = true,
-        languageCode: String = "en-US"
+        languageCode: String = "en-US",
+        storesRawAudioByDefault: Bool = false
     ) {
         self.startShouldFail = startShouldFail
         self.supportsOnDeviceRecognition = supportsOnDeviceRecognition
         self.prefersOnDeviceRecognition = prefersOnDeviceRecognition
         self.languageCode = languageCode
+        self.storesRawAudioByDefault = storesRawAudioByDefault
     }
 
     public func startDictation() throws {

@@ -42,6 +42,7 @@ Tabs:
 - `Insertion`: Accessibility mode and fallback behavior.
 - `Permissions`: status + deep links to System Settings.
 - `Diagnostics`: local logs, performance summary, export.
+  Includes privacy baseline check status and snippet-clear controls.
 
 ## 5. Key Flows (UX View)
 1. First run: onboarding -> permissions -> trigger test -> first successful insertion.

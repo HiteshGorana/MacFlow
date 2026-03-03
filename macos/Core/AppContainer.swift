@@ -53,6 +53,12 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var diagnosticsRecords: [DiagnosticsRecord] = []
     @Published public private(set) var diagnosticsLogFilePath: String?
     @Published public private(set) var diagnosticsLastExportPath: String?
+    @Published public private(set) var privacyRetentionState: PrivacyRetentionState = .idle
+    @Published public private(set) var privacyRetentionMessage: String?
+    @Published public private(set) var rawAudioStorageStatus: RawAudioStorageStatus = .unsupported
+    @Published public private(set) var rawAudioStorageMessage: String?
+    @Published public private(set) var lastSnippetPruneCount = 0
+    @Published public private(set) var lastDiagnosticsPruneCount = 0
 
     public let speechService: SpeechService
     public let insertionService: InsertionService
@@ -112,6 +118,7 @@ public final class AppContainer: ObservableObject {
         applyOnDeviceRecognitionPreference()
         pruneExpiredTranscriptSnippets()
         refreshDiagnosticsSnapshotInternal(reportFailure: false, successMessage: nil)
+        runPrivacyRetentionMaintenanceInternal(reportFailure: false, successMessageOverride: nil)
     }
 
     public func startDictation(
@@ -737,6 +744,22 @@ public final class AppContainer: ObservableObject {
         )
     }
 
+    public func runPrivacyRetentionMaintenance() {
+        runPrivacyRetentionMaintenanceInternal(
+            reportFailure: true,
+            successMessageOverride: nil
+        )
+    }
+
+    public func clearRecentTranscriptSnippets() {
+        let removedCount = recentTranscriptSnippets.count
+        recentTranscriptSnippets.removeAll()
+        lastSnippetPruneCount = removedCount
+        privacyRetentionState = .success
+        privacyRetentionMessage = "Cleared \(removedCount) recent transcript snippet(s)."
+        diagnosticsService.log(.info("privacy.snippets.cleared:\(removedCount)"))
+    }
+
     public func exportDiagnostics() {
         diagnosticsOperationState = .active
         diagnosticsStatusMessage = "Exporting diagnostics..."
@@ -846,6 +869,9 @@ public final class AppContainer: ObservableObject {
             return true
         case .diagnosticsOperationFailed:
             refreshDiagnosticsSnapshot()
+            return true
+        case .privacyRetentionCheckFailed:
+            runPrivacyRetentionMaintenance()
             return true
         case .none:
             dismissCurrentError()
@@ -1018,6 +1044,81 @@ public final class AppContainer: ObservableObject {
                 recommendedAction: "Retry refresh from Diagnostics settings."
             )
         }
+    }
+
+    private func runPrivacyRetentionMaintenanceInternal(
+        reportFailure: Bool,
+        successMessageOverride: String?
+    ) {
+        privacyRetentionState = .active
+        privacyRetentionMessage = "Running privacy and retention checks..."
+
+        do {
+            let snippetPruned = pruneExpiredTranscriptSnippets()
+            let diagnosticsPruned = try diagnosticsService.pruneExpiredRecords()
+            diagnosticsRecords = diagnosticsService.recentRecords(limit: 25)
+            diagnosticsLogFilePath = diagnosticsService.logFileURL()?.path
+            lastSnippetPruneCount = snippetPruned
+            lastDiagnosticsPruneCount = diagnosticsPruned
+
+            let (rawStatus, rawMessage) = evaluateRawAudioStoragePolicy()
+            rawAudioStorageStatus = rawStatus
+            rawAudioStorageMessage = rawMessage
+
+            guard rawStatus != .nonCompliant else {
+                privacyRetentionState = .failed
+                privacyRetentionMessage = "Raw audio storage policy check failed."
+                if reportFailure {
+                    setError(
+                        "Raw audio storage is enabled by the active speech service.",
+                        sessionId: nil,
+                        code: FlowErrorCode.privacyRetentionCheckFailed.rawValue,
+                        recoverable: true,
+                        recommendedAction: "Use a speech service that keeps raw audio storage disabled."
+                    )
+                }
+                diagnosticsService.log(.error("privacy.raw_audio.non_compliant"))
+                return
+            }
+
+            privacyRetentionState = .success
+            if let successMessageOverride {
+                privacyRetentionMessage = successMessageOverride
+            } else {
+                privacyRetentionMessage =
+                    "Privacy baseline verified. Pruned \(snippetPruned) snippets and \(diagnosticsPruned) diagnostics entries."
+            }
+
+            if currentErrorEvent?.code == FlowErrorCode.privacyRetentionCheckFailed.rawValue {
+                clearError()
+            }
+            diagnosticsService.log(.info("privacy.retention.verified"))
+        } catch {
+            privacyRetentionState = .failed
+            privacyRetentionMessage = "Unable to run privacy and retention checks."
+            guard reportFailure else { return }
+            setError(
+                "Unable to run privacy and retention checks.",
+                sessionId: nil,
+                code: FlowErrorCode.privacyRetentionCheckFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry from Privacy settings."
+            )
+        }
+    }
+
+    private func evaluateRawAudioStoragePolicy() -> (RawAudioStorageStatus, String) {
+        guard let policyService = speechService as? RawAudioStoragePolicyReportingSpeechService else {
+            return (
+                .unsupported,
+                "Raw audio policy is unavailable for the active speech service. Flow defaults to no audio persistence."
+            )
+        }
+
+        if policyService.storesRawAudioByDefault {
+            return (.nonCompliant, "Raw audio storage is enabled by the active speech service.")
+        }
+        return (.compliant, "Raw audio storage is disabled by default.")
     }
 
     private func applySpeechLanguagePreference() {
@@ -1367,12 +1468,15 @@ public final class AppContainer: ObservableObject {
         }
     }
 
-    private func pruneExpiredTranscriptSnippets(referenceTimestampMs: Int64? = nil) {
+    @discardableResult
+    private func pruneExpiredTranscriptSnippets(referenceTimestampMs: Int64? = nil) -> Int {
         let timestampMs = referenceTimestampMs ?? currentTimestampMs()
         let expirationCutoff = timestampMs - snippetRetentionWindowMs
+        let beforeCount = recentTranscriptSnippets.count
         recentTranscriptSnippets.removeAll { snippet in
             snippet.timestampMs < expirationCutoff
         }
+        return beforeCount - recentTranscriptSnippets.count
     }
 
     private func markSessionFinalized(_ sessionId: UUID) {

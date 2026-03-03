@@ -62,6 +62,7 @@ Support in-app refresh/export/clear controls with explicit operation status.
 ### 12. Privacy and Retention Baseline
 Do not store raw audio by default.  
 Store at most 3 recent snippets with 24-hour expiry; rotate diagnostics at 7 days.
+Expose in-app privacy check and snippet-clear controls with explicit pass/fail status.
 
 ### 13. Performance Baseline
 Target p50 first partial `<300ms`, p95 `<500ms`, low idle overhead, and stable long sessions.

@@ -203,8 +203,38 @@ private struct DiagnosticsPlaceholderView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Diagnostics")
                 .font(.title3.bold())
-            Text("Local diagnostics stay on this Mac and are retained for 7 days by default.")
+            Text("Privacy baseline: no raw audio storage, 24-hour snippet expiry, and 7-day diagnostics retention.")
                 .foregroundStyle(.secondary)
+
+            StatusPill(title: privacyStatusTitle, tone: privacyStatusTone)
+                .accessibilityValue(privacyStatusMessage)
+
+            Text(privacyStatusMessage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Privacy retention status message")
+
+            Text(rawAudioMessage)
+                .font(.caption)
+                .foregroundStyle(rawAudioToneColor)
+                .accessibilityLabel("Raw audio storage policy status")
+
+            HStack(spacing: 10) {
+                Button("Run Privacy Check") {
+                    container.runPrivacyRetentionMaintenance()
+                }
+                .accessibilityLabel("Run privacy and retention checks")
+
+                Button("Clear Snippets") {
+                    container.clearRecentTranscriptSnippets()
+                }
+                .accessibilityLabel("Clear recent transcript snippets")
+            }
+
+            Text("Snippet retention: \(container.recentTranscriptSnippets.count) / 3 local snippets")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Current snippet retention count")
 
             StatusPill(title: diagnosticsStatusTitle, tone: diagnosticsStatusTone)
                 .accessibilityValue(diagnosticsStatusMessage)
@@ -293,6 +323,67 @@ private struct DiagnosticsPlaceholderView: View {
         .padding()
         .onAppear {
             container.refreshDiagnosticsSnapshot()
+            container.runPrivacyRetentionMaintenance()
+        }
+    }
+
+    private var privacyStatusTitle: String {
+        switch container.privacyRetentionState {
+        case .idle:
+            return "Privacy Idle"
+        case .active:
+            return "Privacy Check Active"
+        case .success:
+            return "Privacy Verified"
+        case .failed:
+            return "Privacy Check Failed"
+        }
+    }
+
+    private var privacyStatusTone: StatusPill.Tone {
+        switch container.privacyRetentionState {
+        case .idle:
+            return .neutral
+        case .active:
+            return .active
+        case .success:
+            return .success
+        case .failed:
+            return .error
+        }
+    }
+
+    private var privacyStatusMessage: String {
+        if let message = container.privacyRetentionMessage, !message.isEmpty {
+            return message
+        }
+        switch container.privacyRetentionState {
+        case .idle:
+            return "Privacy checks are available."
+        case .active:
+            return "Running privacy checks..."
+        case .success:
+            return "Privacy baseline checks passed."
+        case .failed:
+            return "Privacy baseline checks failed."
+        }
+    }
+
+    private var rawAudioMessage: String {
+        if let message = container.rawAudioStorageMessage, !message.isEmpty {
+            return message
+        }
+        return "Raw audio policy status unavailable."
+    }
+
+    private var rawAudioToneColor: Color {
+        switch container.rawAudioStorageStatus {
+        case .compliant:
+            return .green
+        case .unsupported:
+            return .secondary
+        case .nonCompliant:
+            return .red
         }
     }
 

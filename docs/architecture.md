@@ -88,8 +88,10 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
 ## 11. Data, Privacy, and Retention
 - Local-first diagnostics; no remote telemetry in v1.
 - Raw audio is not stored by default.
+- Privacy baseline check reports raw-audio policy compliance at runtime.
 - Recent transcript history stores up to 3 snippets and auto-expires after 24 hours.
 - Diagnostics logs rotate with a default 7-day retention.
+- Settings surface supports manual retention checks and snippet clearing.
 - Suggested local paths:
   - `~/Library/Application Support/Flow/diagnostics/`
   - `~/Library/Application Support/Flow/state/`

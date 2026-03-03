@@ -72,6 +72,7 @@ User opens menu bar -> Settings and adjusts:
 - trigger behavior
 - insertion fallback behavior
 - diagnostics export
+- privacy retention check and snippet clearing
 
 Changes persist across launches.
 
