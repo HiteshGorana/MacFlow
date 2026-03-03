@@ -61,14 +61,63 @@ public final class StubInsertionService: InsertionService {
 }
 
 public final class StubPermissionService: PermissionService {
-    private let missingSet: [PermissionKind]
+    private var statuses: [PermissionKind: PermissionAuthorizationStatus]
+    private let requestResponses: [PermissionKind: PermissionAuthorizationStatus]
+    private let openSettingsShouldSucceed: Bool
+    public private(set) var requestedKinds: [PermissionKind] = []
+    public private(set) var openedSettingsKinds: [PermissionKind] = []
 
     public init(missing: [PermissionKind] = []) {
-        self.missingSet = missing
+        var statuses = Dictionary(
+            uniqueKeysWithValues: PermissionKind.allCases.map { ($0, PermissionAuthorizationStatus.authorized) }
+        )
+        for kind in missing {
+            statuses[kind] = .denied
+        }
+        self.statuses = statuses
+        self.requestResponses = [:]
+        self.openSettingsShouldSucceed = true
+    }
+
+    public init(
+        statuses: [PermissionKind: PermissionAuthorizationStatus],
+        requestResponses: [PermissionKind: PermissionAuthorizationStatus] = [:],
+        openSettingsShouldSucceed: Bool = true
+    ) {
+        var resolvedStatuses = Dictionary(
+            uniqueKeysWithValues: PermissionKind.allCases.map { ($0, PermissionAuthorizationStatus.notDetermined) }
+        )
+        for (kind, status) in statuses {
+            resolvedStatuses[kind] = status
+        }
+        self.statuses = resolvedStatuses
+        self.requestResponses = requestResponses
+        self.openSettingsShouldSucceed = openSettingsShouldSucceed
+    }
+
+    public func status(for kind: PermissionKind) -> PermissionAuthorizationStatus {
+        statuses[kind] ?? .notDetermined
+    }
+
+    @discardableResult
+    public func requestPermission(_ kind: PermissionKind) -> PermissionAuthorizationStatus {
+        requestedKinds.append(kind)
+        let next = requestResponses[kind] ?? .authorized
+        statuses[kind] = next
+        return next
     }
 
     public func missingPermissions() -> [PermissionKind] {
-        missingSet
+        PermissionKind.allCases.filter { status(for: $0) != .authorized }
+    }
+
+    public func openSystemSettings(for kind: PermissionKind) -> Bool {
+        openedSettingsKinds.append(kind)
+        return openSettingsShouldSucceed
+    }
+
+    public func setStatus(_ status: PermissionAuthorizationStatus, for kind: PermissionKind) {
+        statuses[kind] = status
     }
 }
 

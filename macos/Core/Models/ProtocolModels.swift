@@ -21,6 +21,56 @@ public enum InsertionMethod: String, Codable, Sendable {
     case fallback
 }
 
+public enum ConfigUpdateSource: String, Codable, Sendable, Equatable {
+    case settings
+    case startup
+    case migration
+}
+
+public struct ConfigPatch: Sendable, Equatable {
+    public var languageCode: String?
+    public var preferOnDeviceRecognition: Bool?
+    public var holdToTalkEnabled: Bool?
+    public var enforceSingleSession: Bool?
+    public var didCompletePermissionOnboarding: Bool?
+
+    public init(
+        languageCode: String? = nil,
+        preferOnDeviceRecognition: Bool? = nil,
+        holdToTalkEnabled: Bool? = nil,
+        enforceSingleSession: Bool? = nil,
+        didCompletePermissionOnboarding: Bool? = nil
+    ) {
+        self.languageCode = languageCode
+        self.preferOnDeviceRecognition = preferOnDeviceRecognition
+        self.holdToTalkEnabled = holdToTalkEnabled
+        self.enforceSingleSession = enforceSingleSession
+        self.didCompletePermissionOnboarding = didCompletePermissionOnboarding
+    }
+}
+
+public struct ConfigUpdateCommand: Sendable, Equatable {
+    public var sessionId: UUID
+    public var timestampMs: Int64
+    public var version: String
+    public var patch: ConfigPatch
+    public var source: ConfigUpdateSource
+
+    public init(
+        sessionId: UUID,
+        timestampMs: Int64,
+        version: String = ProtocolVersion.current,
+        patch: ConfigPatch,
+        source: ConfigUpdateSource
+    ) {
+        self.sessionId = sessionId
+        self.timestampMs = timestampMs
+        self.version = version
+        self.patch = patch
+        self.source = source
+    }
+}
+
 public struct DictationStartCommand: Sendable, Equatable {
     public var sessionId: UUID
     public var timestampMs: Int64
@@ -146,6 +196,7 @@ public struct ErrorEvent: Sendable, Equatable {
 public enum FlowCommand: Sendable, Equatable {
     case dictationStart(DictationStartCommand)
     case dictationStop(DictationStopCommand)
+    case configUpdate(ConfigUpdateCommand)
 }
 
 public enum FlowEvent: Sendable, Equatable {

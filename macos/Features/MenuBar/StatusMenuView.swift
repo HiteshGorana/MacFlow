@@ -24,6 +24,20 @@ public struct StatusMenuView: View {
                 }
             }
             .keyboardShortcut(.space, modifiers: [.command, .shift])
+            .disabled(!container.isListening && !container.missingPermissions.isEmpty)
+
+            if !container.missingPermissions.isEmpty {
+                Text("Permissions required: \(container.missingPermissions.map(\.displayName).joined(separator: ", "))")
+                    .font(.caption2)
+                    .foregroundStyle(.orange)
+
+                if let blocked = container.missingPermissions.first {
+                    Button("Open \(blocked.displayName) Settings") {
+                        container.openPermissionSettings(for: blocked)
+                    }
+                    .font(.caption)
+                }
+            }
 
             Button("Insert Sample Text") {
                 container.handleFinalTranscript("Flow bootstrap transcript sample.")
@@ -54,6 +68,9 @@ public struct StatusMenuView: View {
             Button("Quit Flow") {
                 NSApp.terminate(nil)
             }
+        }
+        .onAppear {
+            container.refreshPermissionState()
         }
     }
 }

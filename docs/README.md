@@ -24,3 +24,20 @@ Quick start:
 
 If the app target is needed locally:
 1. `swift run FlowApp`
+
+## macOS Privacy Testing (Recommended)
+
+Running `swift run FlowApp` can attribute permissions to `Terminal/iTerm` instead of Flow.  
+For proper permission onboarding/recovery testing, run as a bundled app:
+
+1. `./scripts/run-dev-app-bundle.sh`
+
+This launches `.build/Flow.app` with:
+- a stable bundle id (`com.flowapp.dev`, override with `FLOW_BUNDLE_ID`)
+- `NSMicrophoneUsageDescription`
+- `NSSpeechRecognitionUsageDescription`
+
+If permission state gets stuck, reset TCC:
+1. `tccutil reset Microphone com.flowapp.dev`
+2. `tccutil reset SpeechRecognition com.flowapp.dev`
+3. `tccutil reset Accessibility com.flowapp.dev`

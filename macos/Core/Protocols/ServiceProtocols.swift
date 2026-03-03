@@ -21,7 +21,11 @@ public protocol InsertionService: AnyObject {
 }
 
 public protocol PermissionService: AnyObject {
+    func status(for kind: PermissionKind) -> PermissionAuthorizationStatus
+    @discardableResult
+    func requestPermission(_ kind: PermissionKind) -> PermissionAuthorizationStatus
     func missingPermissions() -> [PermissionKind]
+    func openSystemSettings(for kind: PermissionKind) -> Bool
 }
 
 public protocol DiagnosticsService: AnyObject {

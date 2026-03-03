@@ -10,6 +10,10 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var lastCompletedSessionId: UUID?
     @Published public private(set) var recentCommands: [FlowCommand] = []
     @Published public private(set) var recentEvents: [FlowEvent] = []
+    @Published public private(set) var permissionStatuses: [PermissionKind: PermissionAuthorizationStatus] = [:]
+    @Published public private(set) var missingPermissions: [PermissionKind] = []
+    @Published public private(set) var permissionOnboardingState: PermissionOnboardingState = .onboarding
+    @Published public private(set) var permissionRecoveryMessage: String?
 
     public let speechService: SpeechService
     public let insertionService: InsertionService
@@ -30,13 +34,15 @@ public final class AppContainer: ObservableObject {
         self.permissionService = permissionService
         self.diagnosticsService = diagnosticsService
         self.configStore = configStore
+        refreshPermissionState()
     }
 
     public func startDictation(
         triggerSource: DictationTriggerSource = .ui,
         targetAppBundleId: String? = nil
     ) {
-        let missing = permissionService.missingPermissions()
+        refreshPermissionState()
+        let missing = missingPermissions
         guard missing.isEmpty else {
             let missingSummary = missing.map(\.rawValue).joined(separator: ", ")
             setError(
@@ -46,6 +52,13 @@ public final class AppContainer: ObservableObject {
                 recoverable: true,
                 recommendedAction: "Grant the missing permissions in System Settings."
             )
+            if let blocked = firstBlockedPermission(in: missing) {
+                permissionOnboardingState = .recoveryRequired(kind: blocked)
+                permissionRecoveryMessage = recoveryMessage(for: blocked)
+            } else {
+                permissionOnboardingState = .onboarding
+                permissionRecoveryMessage = nil
+            }
             return
         }
 
@@ -194,6 +207,123 @@ public final class AppContainer: ObservableObject {
         )
     }
 
+    public func startPermissionOnboarding() {
+        refreshPermissionState()
+        clearError()
+        if missingPermissions.isEmpty {
+            permissionOnboardingState = .ready
+            permissionRecoveryMessage = nil
+            setPermissionOnboardingCompleted(true, source: .startup)
+            return
+        }
+
+        if let blocked = firstBlockedPermission(in: missingPermissions) {
+            permissionOnboardingState = .recoveryRequired(kind: blocked)
+            permissionRecoveryMessage = recoveryMessage(for: blocked)
+        } else {
+            permissionOnboardingState = .onboarding
+            permissionRecoveryMessage = nil
+        }
+    }
+
+    public func refreshPermissionState() {
+        permissionStatuses = Dictionary(
+            uniqueKeysWithValues: PermissionKind.allCases.map { kind in
+                (kind, permissionService.status(for: kind))
+            }
+        )
+        missingPermissions = permissionService.missingPermissions()
+
+        if missingPermissions.isEmpty {
+            permissionOnboardingState = .ready
+            permissionRecoveryMessage = nil
+        } else if let blocked = firstBlockedPermission(in: missingPermissions) {
+            permissionOnboardingState = .recoveryRequired(kind: blocked)
+            permissionRecoveryMessage = recoveryMessage(for: blocked)
+        } else {
+            permissionOnboardingState = .onboarding
+            permissionRecoveryMessage = nil
+        }
+    }
+
+    public func requestPermission(_ kind: PermissionKind) {
+        let result = permissionService.requestPermission(kind)
+        diagnosticsService.log(.info("permission.request.\(kind.rawValue):\(result.rawValue)"))
+        refreshPermissionState()
+
+        if result == .authorized, missingPermissions.isEmpty {
+            clearError()
+            setPermissionOnboardingCompleted(true, source: .settings)
+            return
+        }
+
+        if result == .denied || result == .restricted {
+            let message = recoveryMessage(for: kind)
+            permissionOnboardingState = .recoveryRequired(kind: kind)
+            permissionRecoveryMessage = message
+            setError(
+                message,
+                sessionId: nil,
+                code: "permission_recovery_required",
+                recoverable: true,
+                recommendedAction: "Open System Settings to grant access, then refresh permissions."
+            )
+        }
+    }
+
+    public func requestMissingPermissions() {
+        refreshPermissionState()
+        let targets = missingPermissions
+        guard !targets.isEmpty else {
+            permissionOnboardingState = .ready
+            setPermissionOnboardingCompleted(true, source: .settings)
+            return
+        }
+
+        for kind in targets {
+            _ = permissionService.requestPermission(kind)
+        }
+
+        refreshPermissionState()
+        if missingPermissions.isEmpty {
+            clearError()
+            setPermissionOnboardingCompleted(true, source: .settings)
+            diagnosticsService.log(.info("permission.requestAll.success"))
+            return
+        }
+
+        if let blocked = firstBlockedPermission(in: missingPermissions) {
+            let message = recoveryMessage(for: blocked)
+            permissionOnboardingState = .recoveryRequired(kind: blocked)
+            permissionRecoveryMessage = message
+            setError(
+                message,
+                sessionId: nil,
+                code: "permission_recovery_required",
+                recoverable: true,
+                recommendedAction: "Open System Settings to grant access, then refresh permissions."
+            )
+        }
+    }
+
+    public func openPermissionSettings(for kind: PermissionKind) {
+        let didOpen = permissionService.openSystemSettings(for: kind)
+        if didOpen {
+            permissionOnboardingState = .recoveryRequired(kind: kind)
+            permissionRecoveryMessage = "System Settings opened. Grant \(kind.displayName) access, then click Refresh."
+            diagnosticsService.log(.info("permission.openSettings.\(kind.rawValue)"))
+            return
+        }
+
+        setError(
+            "Unable to open System Settings for \(kind.displayName).",
+            sessionId: nil,
+            code: "permission_open_settings_failed",
+            recoverable: true,
+            recommendedAction: "Open System Settings manually and grant access."
+        )
+    }
+
     public func setSingleSessionEnforcement(_ isEnabled: Bool) {
         var config = configStore.config
         config.enforceSingleSession = isEnabled
@@ -201,6 +331,10 @@ public final class AppContainer: ObservableObject {
 
         do {
             try configStore.save()
+            appendConfigUpdateCommand(
+                patch: ConfigPatch(enforceSingleSession: isEnabled),
+                source: .settings
+            )
             diagnosticsService.log(.info("config.update.enforceSingleSession:\(isEnabled)"))
         } catch {
             setError(
@@ -251,6 +385,54 @@ public final class AppContainer: ObservableObject {
             )
         )
         diagnosticsService.log(.error("[\(code)] \(message)"))
+    }
+
+    private func setPermissionOnboardingCompleted(_ isCompleted: Bool, source: ConfigUpdateSource) {
+        var config = configStore.config
+        guard config.didCompletePermissionOnboarding != isCompleted else { return }
+
+        config.didCompletePermissionOnboarding = isCompleted
+        configStore.config = config
+        do {
+            try configStore.save()
+            appendConfigUpdateCommand(
+                patch: ConfigPatch(didCompletePermissionOnboarding: isCompleted),
+                source: source
+            )
+            diagnosticsService.log(.info("config.update.didCompletePermissionOnboarding:\(isCompleted)"))
+        } catch {
+            setError(
+                "Unable to save permission onboarding state.",
+                sessionId: nil,
+                code: "config_save_failed",
+                recoverable: true,
+                recommendedAction: "Retry after checking local storage permissions."
+            )
+        }
+    }
+
+    private func appendConfigUpdateCommand(patch: ConfigPatch, source: ConfigUpdateSource) {
+        appendCommand(
+            .configUpdate(
+                ConfigUpdateCommand(
+                    sessionId: UUID(),
+                    timestampMs: currentTimestampMs(),
+                    patch: patch,
+                    source: source
+                )
+            )
+        )
+    }
+
+    private func firstBlockedPermission(in missing: [PermissionKind]) -> PermissionKind? {
+        missing.first { kind in
+            let status = permissionStatuses[kind] ?? .notDetermined
+            return status == .denied || status == .restricted
+        }
+    }
+
+    private func recoveryMessage(for kind: PermissionKind) -> String {
+        "\(kind.displayName) access is blocked. Open System Settings and grant access to continue dictation."
     }
 
     private func appendCommand(_ command: FlowCommand) {
