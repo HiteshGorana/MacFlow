@@ -5,6 +5,10 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var isListening = false
     @Published public private(set) var lastTranscript = ""
     @Published public private(set) var lastError: String?
+    @Published public private(set) var languageCode: String
+    @Published public private(set) var settingsPersistenceState: SettingsPersistenceState = .idle
+    @Published public private(set) var settingsPersistenceMessage: String?
+    @Published public private(set) var settingsUpdateCount = 0
     @Published public private(set) var preferOnDeviceRecognition: Bool
     @Published public private(set) var onDeviceRecognitionStatus: OnDeviceRecognitionStatus = .preferredAndAvailable
     @Published public private(set) var onDeviceRecognitionMessage: String?
@@ -84,6 +88,7 @@ public final class AppContainer: ObservableObject {
         self.configStore = configStore
         self.autoFallbackOnInsertionFailure = autoFallbackOnInsertionFailure
         self.timestampProvider = timestampProvider
+        self.languageCode = configStore.config.languageCode
         self.preferOnDeviceRecognition = configStore.config.preferOnDeviceRecognition
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
@@ -98,6 +103,7 @@ public final class AppContainer: ObservableObject {
         }
 
         refreshPermissionState()
+        applySpeechLanguagePreference()
         applyOnDeviceRecognitionPreference()
         pruneExpiredTranscriptSnippets()
     }
@@ -127,6 +133,7 @@ public final class AppContainer: ObservableObject {
             return
         }
 
+        applySpeechLanguagePreference()
         applyOnDeviceRecognitionPreference()
 
         if configStore.config.enforceSingleSession, let currentSessionId = activeSessionId {
@@ -549,27 +556,39 @@ public final class AppContainer: ObservableObject {
         )
     }
 
+    public func setLanguageCode(_ languageCode: String) {
+        let normalized = languageCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return }
+        guard normalized != self.languageCode else { return }
+
+        self.languageCode = normalized
+
+        var config = configStore.config
+        config.languageCode = normalized
+        configStore.config = config
+
+        applySpeechLanguagePreference()
+        persistSettingsUpdate(
+            patch: ConfigPatch(languageCode: normalized),
+            savingMessage: "Saving language preference...",
+            successMessage: "Language preference saved.",
+            failureMessage: "Unable to save language preference.",
+            diagnosticsKey: "config.update.languageCode:\(normalized)"
+        )
+    }
+
     public func setSingleSessionEnforcement(_ isEnabled: Bool) {
         var config = configStore.config
         config.enforceSingleSession = isEnabled
         configStore.config = config
 
-        do {
-            try configStore.save()
-            appendConfigUpdateCommand(
-                patch: ConfigPatch(enforceSingleSession: isEnabled),
-                source: .settings
-            )
-            diagnosticsService.log(.info("config.update.enforceSingleSession:\(isEnabled)"))
-        } catch {
-            setError(
-                "Unable to save session guardrail settings.",
-                sessionId: nil,
-                code: "config_save_failed",
-                recoverable: true,
-                recommendedAction: "Retry after checking local storage permissions."
-            )
-        }
+        persistSettingsUpdate(
+            patch: ConfigPatch(enforceSingleSession: isEnabled),
+            savingMessage: "Saving session guardrail settings...",
+            successMessage: "Session guardrail settings saved.",
+            failureMessage: "Unable to save session guardrail settings.",
+            diagnosticsKey: "config.update.enforceSingleSession:\(isEnabled)"
+        )
     }
 
     public func setHoldToTalkEnabled(_ isEnabled: Bool) {
@@ -583,22 +602,13 @@ public final class AppContainer: ObservableObject {
             endHoldToTalk(reason: .userCancel)
         }
 
-        do {
-            try configStore.save()
-            appendConfigUpdateCommand(
-                patch: ConfigPatch(holdToTalkEnabled: isEnabled),
-                source: .settings
-            )
-            diagnosticsService.log(.info("config.update.holdToTalkEnabled:\(isEnabled)"))
-        } catch {
-            setError(
-                "Unable to save hold-to-talk settings.",
-                sessionId: nil,
-                code: FlowErrorCode.configSaveFailed.rawValue,
-                recoverable: true,
-                recommendedAction: "Retry after checking local storage permissions."
-            )
-        }
+        persistSettingsUpdate(
+            patch: ConfigPatch(holdToTalkEnabled: isEnabled),
+            savingMessage: "Saving hold-to-talk settings...",
+            successMessage: "Hold-to-talk settings saved.",
+            failureMessage: "Unable to save hold-to-talk settings.",
+            diagnosticsKey: "config.update.holdToTalkEnabled:\(isEnabled)"
+        )
     }
 
     public func setPartialTranscriptionEnabled(_ isEnabled: Bool) {
@@ -611,22 +621,13 @@ public final class AppContainer: ObservableObject {
         config.partialTranscriptionEnabled = isEnabled
         configStore.config = config
 
-        do {
-            try configStore.save()
-            appendConfigUpdateCommand(
-                patch: ConfigPatch(partialTranscriptionEnabled: isEnabled),
-                source: .settings
-            )
-            diagnosticsService.log(.info("config.update.partialTranscriptionEnabled:\(isEnabled)"))
-        } catch {
-            setError(
-                "Unable to save partial transcription settings.",
-                sessionId: nil,
-                code: FlowErrorCode.configSaveFailed.rawValue,
-                recoverable: true,
-                recommendedAction: "Retry after checking local storage permissions."
-            )
-        }
+        persistSettingsUpdate(
+            patch: ConfigPatch(partialTranscriptionEnabled: isEnabled),
+            savingMessage: "Saving partial transcription settings...",
+            successMessage: "Partial transcription settings saved.",
+            failureMessage: "Unable to save partial transcription settings.",
+            diagnosticsKey: "config.update.partialTranscriptionEnabled:\(isEnabled)"
+        )
     }
 
     public func setAccessibilityInsertionEnabled(_ isEnabled: Bool) {
@@ -636,22 +637,13 @@ public final class AppContainer: ObservableObject {
         config.accessibilityInsertionEnabled = isEnabled
         configStore.config = config
 
-        do {
-            try configStore.save()
-            appendConfigUpdateCommand(
-                patch: ConfigPatch(accessibilityInsertionEnabled: isEnabled),
-                source: .settings
-            )
-            diagnosticsService.log(.info("config.update.accessibilityInsertionEnabled:\(isEnabled)"))
-        } catch {
-            setError(
-                "Unable to save accessibility insertion preference.",
-                sessionId: nil,
-                code: FlowErrorCode.configSaveFailed.rawValue,
-                recoverable: true,
-                recommendedAction: "Retry after checking local storage permissions."
-            )
-        }
+        persistSettingsUpdate(
+            patch: ConfigPatch(accessibilityInsertionEnabled: isEnabled),
+            savingMessage: "Saving accessibility insertion preference...",
+            successMessage: "Accessibility insertion preference saved.",
+            failureMessage: "Unable to save accessibility insertion preference.",
+            diagnosticsKey: "config.update.accessibilityInsertionEnabled:\(isEnabled)"
+        )
     }
 
     public func setFallbackInsertionEnabled(_ isEnabled: Bool) {
@@ -664,22 +656,13 @@ public final class AppContainer: ObservableObject {
         config.fallbackInsertionEnabled = isEnabled
         configStore.config = config
 
-        do {
-            try configStore.save()
-            appendConfigUpdateCommand(
-                patch: ConfigPatch(fallbackInsertionEnabled: isEnabled),
-                source: .settings
-            )
-            diagnosticsService.log(.info("config.update.fallbackInsertionEnabled:\(isEnabled)"))
-        } catch {
-            setError(
-                "Unable to save fallback insertion preference.",
-                sessionId: nil,
-                code: FlowErrorCode.configSaveFailed.rawValue,
-                recoverable: true,
-                recommendedAction: "Retry after checking local storage permissions."
-            )
-        }
+        persistSettingsUpdate(
+            patch: ConfigPatch(fallbackInsertionEnabled: isEnabled),
+            savingMessage: "Saving fallback insertion preference...",
+            successMessage: "Fallback insertion preference saved.",
+            failureMessage: "Unable to save fallback insertion preference.",
+            diagnosticsKey: "config.update.fallbackInsertionEnabled:\(isEnabled)"
+        )
     }
 
     @discardableResult
@@ -728,23 +711,13 @@ public final class AppContainer: ObservableObject {
         configStore.config = config
 
         applyOnDeviceRecognitionPreference()
-
-        do {
-            try configStore.save()
-            appendConfigUpdateCommand(
-                patch: ConfigPatch(preferOnDeviceRecognition: isEnabled),
-                source: .settings
-            )
-            diagnosticsService.log(.info("config.update.preferOnDeviceRecognition:\(isEnabled)"))
-        } catch {
-            setError(
-                "Unable to save on-device recognition preference.",
-                sessionId: nil,
-                code: FlowErrorCode.configSaveFailed.rawValue,
-                recoverable: true,
-                recommendedAction: "Retry after checking local storage permissions."
-            )
-        }
+        persistSettingsUpdate(
+            patch: ConfigPatch(preferOnDeviceRecognition: isEnabled),
+            savingMessage: "Saving recognition preference...",
+            successMessage: "Recognition preference saved.",
+            failureMessage: "Unable to save on-device recognition preference.",
+            diagnosticsKey: "config.update.preferOnDeviceRecognition:\(isEnabled)"
+        )
     }
 
     public func refreshOnDeviceRecognitionStatus() {
@@ -758,22 +731,13 @@ public final class AppContainer: ObservableObject {
         config.finalTranscriptCommitEnabled = isEnabled
         configStore.config = config
 
-        do {
-            try configStore.save()
-            appendConfigUpdateCommand(
-                patch: ConfigPatch(finalTranscriptCommitEnabled: isEnabled),
-                source: .settings
-            )
-            diagnosticsService.log(.info("config.update.finalTranscriptCommitEnabled:\(isEnabled)"))
-        } catch {
-            setError(
-                "Unable to save final transcript commit settings.",
-                sessionId: nil,
-                code: FlowErrorCode.configSaveFailed.rawValue,
-                recoverable: true,
-                recommendedAction: "Retry after checking local storage permissions."
-            )
-        }
+        persistSettingsUpdate(
+            patch: ConfigPatch(finalTranscriptCommitEnabled: isEnabled),
+            savingMessage: "Saving final transcript behavior...",
+            successMessage: "Final transcript behavior saved.",
+            failureMessage: "Unable to save final transcript commit settings.",
+            diagnosticsKey: "config.update.finalTranscriptCommitEnabled:\(isEnabled)"
+        )
     }
 
     @discardableResult
@@ -885,11 +849,55 @@ public final class AppContainer: ObservableObject {
             setError(
                 "Unable to save permission onboarding state.",
                 sessionId: nil,
-                code: "config_save_failed",
+                code: FlowErrorCode.configSaveFailed.rawValue,
                 recoverable: true,
                 recommendedAction: "Retry after checking local storage permissions."
             )
         }
+    }
+
+    private func persistSettingsUpdate(
+        patch: ConfigPatch,
+        savingMessage: String,
+        successMessage: String,
+        failureMessage: String,
+        diagnosticsKey: String
+    ) {
+        markSettingsSaving(savingMessage)
+        do {
+            try configStore.save()
+            appendConfigUpdateCommand(patch: patch, source: .settings)
+            markSettingsSaved(successMessage)
+            if currentErrorEvent?.code == FlowErrorCode.configSaveFailed.rawValue {
+                clearError()
+            }
+            diagnosticsService.log(.info(diagnosticsKey))
+        } catch {
+            markSettingsFailed(failureMessage)
+            setError(
+                failureMessage,
+                sessionId: nil,
+                code: FlowErrorCode.configSaveFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry after checking local storage permissions."
+            )
+        }
+    }
+
+    private func markSettingsSaving(_ message: String) {
+        settingsPersistenceState = .saving
+        settingsPersistenceMessage = message
+    }
+
+    private func markSettingsSaved(_ message: String) {
+        settingsPersistenceState = .saved
+        settingsPersistenceMessage = message
+        settingsUpdateCount += 1
+    }
+
+    private func markSettingsFailed(_ message: String) {
+        settingsPersistenceState = .failed
+        settingsPersistenceMessage = message
     }
 
     private func appendConfigUpdateCommand(patch: ConfigPatch, source: ConfigUpdateSource) {
@@ -914,6 +922,17 @@ public final class AppContainer: ObservableObject {
 
     private func recoveryMessage(for kind: PermissionKind) -> String {
         "\(kind.displayName) access is blocked. Open System Settings and grant access to continue dictation."
+    }
+
+    private func applySpeechLanguagePreference() {
+        guard let configurable = speechService as? LanguageConfigurableSpeechService else {
+            diagnosticsService.log(.error("speech.language.service_capability_unavailable"))
+            return
+        }
+
+        guard configurable.languageCode != languageCode else { return }
+        configurable.setLanguageCode(languageCode)
+        diagnosticsService.log(.info("speech.language.applied:\(languageCode)"))
     }
 
     private func applyOnDeviceRecognitionPreference() {

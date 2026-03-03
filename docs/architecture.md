@@ -47,6 +47,8 @@ SwiftUI App (macos/App)
   On accessibility failure, transcript is buffered for fallback insert/copy actions.
 - `PermissionService`: tracks microphone/speech/accessibility authorization states.
 - `ConfigStore`: persists user settings and runtime defaults.
+  File-backed store path: `~/Library/Application Support/Flow/state/config.json`.
+  Settings updates surface UI persistence states (`saving`, `saved`, `failed`) and apply at runtime when supported.
 - `DiagnosticsService`: local-only performance and failure logging.
 
 ## 6. Internal Contract

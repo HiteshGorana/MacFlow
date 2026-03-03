@@ -22,6 +22,11 @@ public protocol OnDeviceRecognitionConfigurableSpeechService: AnyObject {
     func setPrefersOnDeviceRecognition(_ isPreferred: Bool)
 }
 
+public protocol LanguageConfigurableSpeechService: AnyObject {
+    var languageCode: String { get }
+    func setLanguageCode(_ languageCode: String)
+}
+
 public protocol PartialTranscriptionStreamingService: AnyObject {
     var partialTranscriptHandler: ((String, Double) -> Void)? { get set }
 }

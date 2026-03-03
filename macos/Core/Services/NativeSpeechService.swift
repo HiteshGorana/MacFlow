@@ -5,6 +5,7 @@ import Speech
 public final class NativeSpeechService:
     SpeechService,
     OnDeviceRecognitionConfigurableSpeechService,
+    LanguageConfigurableSpeechService,
     PartialTranscriptionStreamingService
 {
     public var partialTranscriptHandler: ((String, Double) -> Void)?
@@ -14,15 +15,15 @@ public final class NativeSpeechService:
     }
 
     public private(set) var prefersOnDeviceRecognition: Bool = true
+    public private(set) var languageCode: String
 
     private let audioEngine = AVAudioEngine()
     private var recognizer: SFSpeechRecognizer?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
-    private let localeIdentifier: String
 
     public init(localeIdentifier: String = Locale.current.identifier) {
-        self.localeIdentifier = localeIdentifier
+        self.languageCode = localeIdentifier
         recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier))
     }
 
@@ -30,11 +31,20 @@ public final class NativeSpeechService:
         prefersOnDeviceRecognition = isPreferred
     }
 
+    public func setLanguageCode(_ languageCode: String) {
+        let normalized = languageCode.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalized.isEmpty else { return }
+        self.languageCode = normalized
+        if recognitionTask == nil {
+            recognizer = SFSpeechRecognizer(locale: Locale(identifier: normalized))
+        }
+    }
+
     public func startDictation() throws {
         guard recognitionTask == nil else { throw FlowBootstrapError.alreadyListening }
 
         if recognizer == nil {
-            recognizer = SFSpeechRecognizer(locale: Locale(identifier: localeIdentifier))
+            recognizer = SFSpeechRecognizer(locale: Locale(identifier: languageCode))
         }
 
         guard let recognizer, recognizer.isAvailable else {

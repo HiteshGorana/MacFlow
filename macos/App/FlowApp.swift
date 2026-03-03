@@ -17,7 +17,7 @@ struct FlowApp: App {
             fallbackInsertionService: insertionService,
             permissionService: NativePermissionService(),
             diagnosticsService: LocalDiagnosticsService(),
-            configStore: InMemoryConfigStore(),
+            configStore: FileConfigStore(),
             autoFallbackOnInsertionFailure: true
         )
         _container = StateObject(wrappedValue: appContainer)

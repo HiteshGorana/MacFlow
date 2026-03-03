@@ -39,10 +39,15 @@ Applies runtime configuration changes.
 
 Fields:
 - `patch`: partial config object
+  - `patch.languageCode: String?`
   - `patch.preferOnDeviceRecognition: Bool?`
+  - `patch.holdToTalkEnabled: Bool?`
+  - `patch.partialTranscriptionEnabled: Bool?`
   - `patch.finalTranscriptCommitEnabled: Bool?`
   - `patch.accessibilityInsertionEnabled: Bool?`
   - `patch.fallbackInsertionEnabled: Bool?`
+  - `patch.enforceSingleSession: Bool?`
+  - `patch.didCompletePermissionOnboarding: Bool?`
 - `source`: `settings | startup | migration`
 
 ## 5. Events

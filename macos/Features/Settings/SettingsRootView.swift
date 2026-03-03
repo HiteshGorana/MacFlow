@@ -35,6 +35,19 @@ private struct RecognitionPreferenceView: View {
             Text("Recognition")
                 .font(.title3.bold())
 
+            Picker(
+                "Recognition Language",
+                selection: Binding(
+                    get: { container.languageCode },
+                    set: { container.setLanguageCode($0) }
+                )
+            ) {
+                ForEach(LanguageOption.defaults) { option in
+                    Text(option.label).tag(option.code)
+                }
+            }
+            .accessibilityLabel("Recognition language")
+
             Toggle(
                 "Prefer On-Device Recognition",
                 isOn: Binding(
@@ -51,6 +64,32 @@ private struct RecognitionPreferenceView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("On-device recognition status")
+
+            Toggle(
+                "Enable Hold-to-Talk Trigger",
+                isOn: Binding(
+                    get: { container.holdToTalkEnabled },
+                    set: { container.setHoldToTalkEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Enable hold to talk trigger behavior")
+
+            Toggle(
+                "Auto-Commit Final Transcript On Stop",
+                isOn: Binding(
+                    get: { container.finalTranscriptCommitEnabled },
+                    set: { container.setFinalTranscriptCommitEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Auto commit final transcript on stop")
+
+            StatusPill(title: settingsStatusTitle, tone: settingsStatusTone)
+                .accessibilityValue(settingsStatusMessage)
+
+            Text(settingsStatusMessage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Settings persistence status")
 
             Button("Refresh Recognition Capability") {
                 container.refreshOnDeviceRecognitionStatus()
@@ -98,6 +137,63 @@ private struct RecognitionPreferenceView: View {
             return "On-device recognition preference is disabled."
         }
     }
+
+    private var settingsStatusTitle: String {
+        switch container.settingsPersistenceState {
+        case .idle:
+            return "No Pending Changes"
+        case .saving:
+            return "Saving Settings"
+        case .saved:
+            return "Settings Saved"
+        case .failed:
+            return "Save Failed"
+        }
+    }
+
+    private var settingsStatusTone: StatusPill.Tone {
+        switch container.settingsPersistenceState {
+        case .idle:
+            return .neutral
+        case .saving:
+            return .active
+        case .saved:
+            return .success
+        case .failed:
+            return .error
+        }
+    }
+
+    private var settingsStatusMessage: String {
+        if let message = container.settingsPersistenceMessage, !message.isEmpty {
+            return message
+        }
+        switch container.settingsPersistenceState {
+        case .idle:
+            return "Settings will persist automatically."
+        case .saving:
+            return "Saving settings to local storage."
+        case .saved:
+            return "Latest settings change has been saved."
+        case .failed:
+            return "Unable to save settings. Try again."
+        }
+    }
+}
+
+private struct LanguageOption: Identifiable {
+    let code: String
+    let label: String
+    var id: String { code }
+
+    static let defaults: [LanguageOption] = [
+        .init(code: "en-US", label: "English (US)"),
+        .init(code: "en-GB", label: "English (UK)"),
+        .init(code: "en-IN", label: "English (India)"),
+        .init(code: "es-ES", label: "Spanish (Spain)"),
+        .init(code: "fr-FR", label: "French (France)"),
+        .init(code: "de-DE", label: "German (Germany)")
+    ]
 }
 
 private struct DiagnosticsPlaceholderView: View {

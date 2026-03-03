@@ -31,6 +31,7 @@ extension FlowBootstrapError: LocalizedError {
 public final class StubSpeechService:
     SpeechService,
     OnDeviceRecognitionConfigurableSpeechService,
+    LanguageConfigurableSpeechService,
     PartialTranscriptionStreamingService
 {
     private var isActive = false
@@ -40,16 +41,20 @@ public final class StubSpeechService:
     public private(set) var startCount = 0
     public private(set) var stopCount = 0
     public private(set) var preferenceUpdateCount = 0
+    public private(set) var languageCode: String
+    public private(set) var languageUpdateCount = 0
     public var partialTranscriptHandler: ((String, Double) -> Void)?
 
     public init(
         startShouldFail: Bool = false,
         supportsOnDeviceRecognition: Bool = true,
-        prefersOnDeviceRecognition: Bool = true
+        prefersOnDeviceRecognition: Bool = true,
+        languageCode: String = "en-US"
     ) {
         self.startShouldFail = startShouldFail
         self.supportsOnDeviceRecognition = supportsOnDeviceRecognition
         self.prefersOnDeviceRecognition = prefersOnDeviceRecognition
+        self.languageCode = languageCode
     }
 
     public func startDictation() throws {
@@ -68,6 +73,11 @@ public final class StubSpeechService:
     public func setPrefersOnDeviceRecognition(_ isPreferred: Bool) {
         prefersOnDeviceRecognition = isPreferred
         preferenceUpdateCount += 1
+    }
+
+    public func setLanguageCode(_ languageCode: String) {
+        self.languageCode = languageCode
+        languageUpdateCount += 1
     }
 
     public func simulatePartialTranscript(text: String, stability: Double) {

@@ -52,7 +52,7 @@ Supports clearer UI states and debugging.
 ### 10. Configurable Settings
 Persist language preference, recognition preference, and trigger behavior.  
 Include final transcript auto-commit behavior.
-Settings apply without restart where possible.
+Settings apply without restart where possible and show save-state feedback (`saving`, `saved`, `failed`).
 
 ### 11. Local Diagnostics
 Keep diagnostics local by default.  
