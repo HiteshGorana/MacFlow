@@ -26,9 +26,8 @@ func runRealTimePartialTranscriptionIntegrationChecks() {
     assert(primaryPath.partialUpdateCount == 2)
 
     primaryPath.endHoldToTalk(reason: .userRelease)
-    primaryPath.handleFinalTranscript("integration final transcript")
 
-    assert(primaryPath.lastTranscript == "integration final transcript")
+    assert(primaryPath.lastTranscript == "integration partial")
     assert(primaryPath.partialTranscript.isEmpty)
 
     let partialIndex = primaryPath.recentEvents.firstIndex { event in

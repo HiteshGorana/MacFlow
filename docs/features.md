@@ -20,6 +20,7 @@ Users get immediate feedback before final insert.
 ### 3. Final Transcript Commit
 Emit stable final text when dictation stops.  
 Final output is used for insertion and history.
+On cancel/interruption paths, commit to history without forced insertion.
 
 ### 4. On-Device Recognition Preference
 Prefer on-device recognition whenever available.  
@@ -47,6 +48,7 @@ Supports clearer UI states and debugging.
 
 ### 10. Configurable Settings
 Persist language preference, recognition preference, and trigger behavior.  
+Include final transcript auto-commit behavior.
 Settings apply without restart where possible.
 
 ### 11. Local Diagnostics

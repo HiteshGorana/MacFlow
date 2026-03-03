@@ -30,6 +30,15 @@ public struct DictationPlaceholderView: View {
             )
             .accessibilityLabel("Enable real-time partial transcription")
 
+            Toggle(
+                "Auto-Commit Final Transcript On Stop",
+                isOn: Binding(
+                    get: { container.finalTranscriptCommitEnabled },
+                    set: { container.setFinalTranscriptCommitEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Auto commit final transcript on stop")
+
             StatusPill(title: statusTitle, tone: statusTone)
                 .accessibilityValue(statusDescription)
 
@@ -126,6 +135,34 @@ public struct DictationPlaceholderView: View {
                     .foregroundStyle(.secondary)
             }
 
+            VStack(alignment: .leading, spacing: 6) {
+                StatusPill(title: finalCommitTitle, tone: finalCommitTone)
+                    .accessibilityValue(finalCommitDescription)
+
+                Text(finalCommitDescription)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Final transcript commit status")
+            }
+
+            if !container.recentTranscriptSnippets.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Recent Final Snippets")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+
+                    ForEach(container.recentTranscriptSnippets) { snippet in
+                        Text(snippet.text)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .textSelection(.enabled)
+                            .accessibilityLabel("Recent transcript snippet")
+                    }
+                }
+                .padding(8)
+                .background(.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
+
             if !container.lastTranscript.isEmpty {
                 Text(container.lastTranscript)
                     .font(.caption)
@@ -188,6 +225,53 @@ public struct DictationPlaceholderView: View {
             return "Session \(sessionId.uuidString) ended successfully."
         case .failed:
             return container.lastError ?? "Session failed. Retry dictation."
+        }
+    }
+
+    private var finalCommitTitle: String {
+        switch container.finalTranscriptCommitState {
+        case .idle:
+            return "Final Commit Idle"
+        case .pending:
+            return "Finalizing Transcript"
+        case .committed:
+            return "Final Transcript Committed"
+        case .failed:
+            return "Final Commit Failed"
+        }
+    }
+
+    private var finalCommitTone: StatusPill.Tone {
+        switch container.finalTranscriptCommitState {
+        case .idle:
+            return .neutral
+        case .pending:
+            return .active
+        case .committed:
+            return .success
+        case .failed:
+            return .error
+        }
+    }
+
+    private var finalCommitDescription: String {
+        if let finalMessage = container.finalTranscriptCommitMessage, !finalMessage.isEmpty {
+            return finalMessage
+        }
+
+        if !container.finalTranscriptCommitEnabled {
+            return "Automatic final transcript commit is disabled."
+        }
+
+        switch container.finalTranscriptCommitState {
+        case .idle:
+            return "Release the trigger to commit the final transcript."
+        case .pending:
+            return "Preparing stable final text."
+        case .committed:
+            return "Final transcript is ready."
+        case .failed:
+            return "Final transcript failed to insert. Use recovery actions."
         }
     }
 }

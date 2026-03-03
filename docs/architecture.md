@@ -57,9 +57,10 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
 4. `AudioCaptureService` starts `AVAudioEngine` and streams buffers.
 5. `SpeechRecognizerService` starts recognition with partial results enabled.
 6. `transcript.partial` updates UI in near real time.
-7. On release/end, recognition finalizes and emits `transcript.final`.
-8. `InsertionService` writes into focused target and emits `insertion.result`.
-9. `dictation.stop` clears recognition/audio resources safely.
+7. On stop/release, recognition finalizes and emits `transcript.final`.
+8. `InsertionService` writes into focused target and emits `insertion.result` when insertion is requested.
+9. Final transcript is also committed to local snippet history for recovery/reuse.
+10. `dictation.stop` clears recognition/audio resources safely.
 
 ## 8. Compatibility Matrix
 - Apple Silicon + macOS 14+: fully supported target.

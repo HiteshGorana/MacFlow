@@ -7,12 +7,16 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var lastError: String?
     @Published public private(set) var holdToTalkEnabled: Bool
     @Published public private(set) var partialTranscriptionEnabled: Bool
+    @Published public private(set) var finalTranscriptCommitEnabled: Bool
     @Published public private(set) var isHoldToTalkActive = false
     @Published public private(set) var lastHoldToTalkDurationMs: Int?
     @Published public private(set) var partialTranscript = ""
     @Published public private(set) var partialTranscriptStability: Double?
     @Published public private(set) var partialUpdateCount = 0
     @Published public private(set) var firstPartialLatencyMs: Int?
+    @Published public private(set) var finalTranscriptCommitState: FinalTranscriptCommitState = .idle
+    @Published public private(set) var finalTranscriptCommitMessage: String?
+    @Published public private(set) var recentTranscriptSnippets: [TranscriptSnippet] = []
     @Published public private(set) var sessionState: SessionLifecycleState = .idle
     @Published public private(set) var activeSessionId: UUID?
     @Published public private(set) var lastCompletedSessionId: UUID?
@@ -32,23 +36,33 @@ public final class AppContainer: ObservableObject {
     public let configStore: ConfigStore
     private let maxProtocolHistory = 50
     private let maxErrorHistory = 50
+    private let maxRecentSnippetHistory = 3
+    private let snippetRetentionWindowMs: Int64 = 86_400_000
     private var holdToTalkStartedAtMs: Int64?
     private var dictationStartedAtMs: Int64?
+    private var finalizedSessionIds = Set<UUID>()
+    private var finalizedSessionOrder: [UUID] = []
+    private let timestampProvider: () -> Int64
 
     public init(
         speechService: SpeechService = StubSpeechService(),
         insertionService: InsertionService = StubInsertionService(),
         permissionService: PermissionService = StubPermissionService(),
         diagnosticsService: DiagnosticsService = LocalDiagnosticsService(),
-        configStore: ConfigStore = InMemoryConfigStore()
+        configStore: ConfigStore = InMemoryConfigStore(),
+        timestampProvider: @escaping () -> Int64 = {
+            Int64(Date().timeIntervalSince1970 * 1000)
+        }
     ) {
         self.speechService = speechService
         self.insertionService = insertionService
         self.permissionService = permissionService
         self.diagnosticsService = diagnosticsService
         self.configStore = configStore
+        self.timestampProvider = timestampProvider
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
+        self.finalTranscriptCommitEnabled = configStore.config.finalTranscriptCommitEnabled
 
         if let streamingService = speechService as? PartialTranscriptionStreamingService {
             streamingService.partialTranscriptHandler = { [weak self] text, stability in
@@ -57,6 +71,7 @@ public final class AppContainer: ObservableObject {
         }
 
         refreshPermissionState()
+        pruneExpiredTranscriptSnippets()
     }
 
     public func startDictation(
@@ -111,6 +126,9 @@ public final class AppContainer: ObservableObject {
             sessionState = .listening(sessionId: sessionId)
             dictationStartedAtMs = currentTimestampMs()
             clearPartialTranscriptState(resetLatency: true)
+            finalTranscriptCommitState = .idle
+            finalTranscriptCommitMessage = nil
+            pruneExpiredTranscriptSnippets()
             lastError = nil
             currentErrorEvent = nil
             diagnosticsService.log(.info("dictation.start:\(sessionId.uuidString)"))
@@ -187,6 +205,20 @@ public final class AppContainer: ObservableObject {
             holdToTalkStartedAtMs = nil
         }
 
+        let finalPartialSnapshot = partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalPartialStability = partialTranscriptStability
+        let sessionDurationMs = currentSessionDurationMs()
+        let shouldCommitFinalTranscript =
+            !finalPartialSnapshot.isEmpty && (finalTranscriptCommitEnabled || reason != .userRelease)
+        let shouldInsertCommittedTranscript = reason == .userRelease
+        if shouldCommitFinalTranscript {
+            finalTranscriptCommitState = .pending
+            finalTranscriptCommitMessage = "Finalizing transcript..."
+        } else {
+            finalTranscriptCommitState = .idle
+            finalTranscriptCommitMessage = nil
+        }
+
         appendCommand(
             .dictationStop(
                 DictationStopCommand(
@@ -202,7 +234,21 @@ public final class AppContainer: ObservableObject {
         activeSessionId = nil
         lastCompletedSessionId = sessionId
         sessionState = .completed(sessionId: sessionId)
-        clearPartialTranscriptState(resetLatency: false)
+
+        if shouldCommitFinalTranscript {
+            handleFinalTranscript(
+                finalPartialSnapshot,
+                confidence: finalPartialStability,
+                durationMs: sessionDurationMs,
+                sessionIdOverride: sessionId,
+                shouldInsert: shouldInsertCommittedTranscript,
+                isAutoCommit: true
+            )
+        } else {
+            clearPartialTranscriptState(resetLatency: false)
+            diagnosticsService.log(.info("dictation.stop.no_final:\(reason.rawValue):\(sessionId.uuidString)"))
+        }
+
         dictationStartedAtMs = nil
         diagnosticsService.log(.info("dictation.stop:\(reason.rawValue):\(sessionId.uuidString)"))
     }
@@ -235,28 +281,68 @@ public final class AppContainer: ObservableObject {
         )
     }
 
-    public func handleFinalTranscript(_ text: String, confidence: Double? = nil, durationMs: Int = 0) {
-        lastTranscript = text
+    public func handleFinalTranscript(
+        _ text: String,
+        confidence: Double? = nil,
+        durationMs: Int = 0,
+        sessionIdOverride: UUID? = nil,
+        shouldInsert: Bool = true,
+        isAutoCommit: Bool = false
+    ) {
+        let normalizedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedText.isEmpty else {
+            finalTranscriptCommitState = .idle
+            finalTranscriptCommitMessage = "No final transcript captured."
+            clearPartialTranscriptState(resetLatency: false)
+            diagnosticsService.log(.info("transcript.final.skipped_empty"))
+            return
+        }
+
+        let sessionId = sessionIdOverride ?? resolvedSessionIdForEvent()
+        guard !finalizedSessionIds.contains(sessionId) else {
+            clearPartialTranscriptState(resetLatency: false)
+            diagnosticsService.log(.info("transcript.final.duplicate_ignored:\(sessionId.uuidString)"))
+            return
+        }
+
+        let timestampMs = currentTimestampMs()
+        lastTranscript = normalizedText
         clearPartialTranscriptState(resetLatency: false)
-        let sessionId = resolvedSessionIdForEvent()
+        appendTranscriptSnippet(text: normalizedText, sessionId: sessionId, timestampMs: timestampMs)
+        markSessionFinalized(sessionId)
 
         appendEvent(
             .transcriptFinal(
                 TranscriptFinalEvent(
                     sessionId: sessionId,
-                    timestampMs: currentTimestampMs(),
-                    text: text,
+                    timestampMs: timestampMs,
+                    text: normalizedText,
                     confidence: confidence,
                     durationMs: durationMs
                 )
             )
         )
 
-        do {
-            try insertionService.insert(text: text)
+        if !shouldInsert {
             lastError = nil
             currentErrorEvent = nil
             lastCompletedSessionId = sessionId
+            finalTranscriptCommitState = .committed
+            finalTranscriptCommitMessage = "Final transcript committed to history."
+            if !isListening {
+                sessionState = .completed(sessionId: sessionId)
+            }
+            diagnosticsService.log(.info("transcript.final.committed_no_insert"))
+            return
+        }
+
+        do {
+            try insertionService.insert(text: normalizedText)
+            lastError = nil
+            currentErrorEvent = nil
+            lastCompletedSessionId = sessionId
+            finalTranscriptCommitState = .committed
+            finalTranscriptCommitMessage = "Final transcript inserted."
             if !isListening {
                 sessionState = .completed(sessionId: sessionId)
             }
@@ -270,8 +356,11 @@ public final class AppContainer: ObservableObject {
                     )
                 )
             )
-            diagnosticsService.log(.info("insertion.result.success"))
+            let source = isAutoCommit ? "stop_auto_commit" : "service_or_manual"
+            diagnosticsService.log(.info("insertion.result.success:\(source)"))
         } catch {
+            finalTranscriptCommitState = .failed
+            finalTranscriptCommitMessage = "Final transcript captured, insertion failed."
             appendEvent(
                 .insertionResult(
                     InsertionResultEvent(
@@ -515,6 +604,31 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    public func setFinalTranscriptCommitEnabled(_ isEnabled: Bool) {
+        finalTranscriptCommitEnabled = isEnabled
+
+        var config = configStore.config
+        config.finalTranscriptCommitEnabled = isEnabled
+        configStore.config = config
+
+        do {
+            try configStore.save()
+            appendConfigUpdateCommand(
+                patch: ConfigPatch(finalTranscriptCommitEnabled: isEnabled),
+                source: .settings
+            )
+            diagnosticsService.log(.info("config.update.finalTranscriptCommitEnabled:\(isEnabled)"))
+        } catch {
+            setError(
+                "Unable to save final transcript commit settings.",
+                sessionId: nil,
+                code: FlowErrorCode.configSaveFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry after checking local storage permissions."
+            )
+        }
+    }
+
     @discardableResult
     public func retryLastRecoverableError() -> Bool {
         let targetError = currentErrorEvent ?? errorHistory.last
@@ -652,6 +766,43 @@ public final class AppContainer: ObservableObject {
         "\(kind.displayName) access is blocked. Open System Settings and grant access to continue dictation."
     }
 
+    private func currentSessionDurationMs() -> Int {
+        guard let startedAt = dictationStartedAtMs else { return 0 }
+        return Int(max(0, currentTimestampMs() - startedAt))
+    }
+
+    private func appendTranscriptSnippet(text: String, sessionId: UUID, timestampMs: Int64) {
+        pruneExpiredTranscriptSnippets(referenceTimestampMs: timestampMs)
+        recentTranscriptSnippets.insert(
+            TranscriptSnippet(sessionId: sessionId, text: text, timestampMs: timestampMs),
+            at: 0
+        )
+        if recentTranscriptSnippets.count > maxRecentSnippetHistory {
+            recentTranscriptSnippets.removeLast(recentTranscriptSnippets.count - maxRecentSnippetHistory)
+        }
+    }
+
+    private func pruneExpiredTranscriptSnippets(referenceTimestampMs: Int64? = nil) {
+        let timestampMs = referenceTimestampMs ?? currentTimestampMs()
+        let expirationCutoff = timestampMs - snippetRetentionWindowMs
+        recentTranscriptSnippets.removeAll { snippet in
+            snippet.timestampMs < expirationCutoff
+        }
+    }
+
+    private func markSessionFinalized(_ sessionId: UUID) {
+        guard finalizedSessionIds.insert(sessionId).inserted else { return }
+        finalizedSessionOrder.append(sessionId)
+        if finalizedSessionOrder.count > maxProtocolHistory {
+            let overflowCount = finalizedSessionOrder.count - maxProtocolHistory
+            let overflow = finalizedSessionOrder.prefix(overflowCount)
+            for staleSessionId in overflow {
+                finalizedSessionIds.remove(staleSessionId)
+            }
+            finalizedSessionOrder.removeFirst(overflowCount)
+        }
+    }
+
     private func clearPartialTranscriptState(resetLatency: Bool) {
         partialTranscript = ""
         partialTranscriptStability = nil
@@ -695,6 +846,6 @@ public final class AppContainer: ObservableObject {
     }
 
     private func currentTimestampMs() -> Int64 {
-        Int64(Date().timeIntervalSince1970 * 1000)
+        timestampProvider()
     }
 }

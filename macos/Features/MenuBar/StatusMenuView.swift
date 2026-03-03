@@ -70,6 +70,11 @@ public struct StatusMenuView: View {
                 }
             }
 
+            Text(finalCommitStatusText)
+                .font(.caption2)
+                .foregroundStyle(finalCommitColor)
+                .accessibilityLabel("Final transcript commit status")
+
             if !container.lastTranscript.isEmpty {
                 Text(container.lastTranscript)
                     .font(.caption)
@@ -78,6 +83,19 @@ public struct StatusMenuView: View {
                 Text("No transcript yet.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            }
+
+            if !container.recentTranscriptSnippets.isEmpty {
+                Text("Recent snippets:")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                ForEach(container.recentTranscriptSnippets) { snippet in
+                    Text(snippet.text)
+                        .font(.caption2)
+                        .lineLimit(1)
+                        .accessibilityLabel("Recent transcript snippet")
+                }
             }
 
             if let activeError = container.currentErrorEvent {
@@ -109,6 +127,38 @@ public struct StatusMenuView: View {
         }
         .onAppear {
             container.refreshPermissionState()
+        }
+    }
+
+    private var finalCommitStatusText: String {
+        if let message = container.finalTranscriptCommitMessage, !message.isEmpty {
+            return message
+        }
+
+        switch container.finalTranscriptCommitState {
+        case .idle:
+            return container.finalTranscriptCommitEnabled
+                ? "Final commit ready."
+                : "Final commit disabled."
+        case .pending:
+            return "Finalizing transcript..."
+        case .committed:
+            return "Final transcript committed."
+        case .failed:
+            return "Final transcript commit failed."
+        }
+    }
+
+    private var finalCommitColor: Color {
+        switch container.finalTranscriptCommitState {
+        case .idle:
+            return .secondary
+        case .pending:
+            return .blue
+        case .committed:
+            return .green
+        case .failed:
+            return .red
         }
     }
 }

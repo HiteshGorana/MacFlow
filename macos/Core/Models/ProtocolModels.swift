@@ -32,6 +32,7 @@ public struct ConfigPatch: Sendable, Equatable {
     public var preferOnDeviceRecognition: Bool?
     public var holdToTalkEnabled: Bool?
     public var partialTranscriptionEnabled: Bool?
+    public var finalTranscriptCommitEnabled: Bool?
     public var enforceSingleSession: Bool?
     public var didCompletePermissionOnboarding: Bool?
 
@@ -40,6 +41,7 @@ public struct ConfigPatch: Sendable, Equatable {
         preferOnDeviceRecognition: Bool? = nil,
         holdToTalkEnabled: Bool? = nil,
         partialTranscriptionEnabled: Bool? = nil,
+        finalTranscriptCommitEnabled: Bool? = nil,
         enforceSingleSession: Bool? = nil,
         didCompletePermissionOnboarding: Bool? = nil
     ) {
@@ -47,6 +49,7 @@ public struct ConfigPatch: Sendable, Equatable {
         self.preferOnDeviceRecognition = preferOnDeviceRecognition
         self.holdToTalkEnabled = holdToTalkEnabled
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
+        self.finalTranscriptCommitEnabled = finalTranscriptCommitEnabled
         self.enforceSingleSession = enforceSingleSession
         self.didCompletePermissionOnboarding = didCompletePermissionOnboarding
     }

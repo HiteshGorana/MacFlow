@@ -39,6 +39,7 @@ Applies runtime configuration changes.
 
 Fields:
 - `patch`: partial config object
+  - `patch.finalTranscriptCommitEnabled: Bool?`
 - `source`: `settings | startup | migration`
 
 ## 5. Events
@@ -59,6 +60,10 @@ Fields:
 - `text: String`
 - `confidence: Double?`
 - `durationMs: Int`
+
+Behavior notes:
+- Emitted once per session when stable final text is available.
+- On stop, final text may be derived from the latest stable partial when needed.
 
 ### `insertion.result`
 Result of text insertion attempt.
@@ -83,7 +88,8 @@ Fields:
 ## 6. Delivery Guarantees
 - Events are emitted in order per `sessionId`.
 - `transcript.final` is emitted at most once per session segment.
-- `insertion.result` must follow `transcript.final` when insertion is requested.
+- `insertion.result` must follow `transcript.final` when insertion is requested (`dictation.stop` reason `userRelease`).
+- For `userCancel`, `interruption`, or `error`, final text may still be committed to history without insertion.
 - Modules must ignore unknown optional fields for forward compatibility.
 
 ## 7. Ownership
