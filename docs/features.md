@@ -1,0 +1,91 @@
+# Features
+
+## Product Scope
+Flow is a macOS-native dictation app built with Swift + SwiftUI and Apple Speech.  
+This document is release-scoped so implementation and UX docs stay aligned.
+
+Contract note:
+- Internal commands/events are defined in [protocol.md](/Users/hiteshgorana/Documents/side-projects/flow/docs/protocol.md).
+
+## v1 (Must-Have)
+
+### 1. Hold-to-Talk Dictation
+Start recording only while trigger is held.  
+Reduces accidental capture and keeps control predictable.
+
+### 2. Real-Time Partial Transcription
+Show partial text while speaking.  
+Users get immediate feedback before final insert.
+
+### 3. Final Transcript Commit
+Emit stable final text when dictation stops.  
+Final output is used for insertion and history.
+
+### 4. On-Device Recognition Preference
+Prefer on-device recognition whenever available.  
+Improves privacy and reduces network dependence.
+
+### 5. Session Lifecycle Guardrails
+Single active session with explicit start/stop events.  
+Prevents overlapping dictation state.
+
+### 6. Accessibility-First Insertion
+Insert text into focused app via Accessibility APIs.  
+Enables system-wide dictation behavior.
+
+### 7. Fallback Insertion Path
+If direct insertion fails, preserve text and allow fallback insert/copy behavior.  
+Prevents transcript loss.
+
+### 8. Permission Onboarding + Recovery
+Guide users through microphone, speech, and accessibility permissions.  
+Provide direct recovery actions when blocked.
+
+### 9. Error Event Pipeline
+Emit structured error events with actionable recovery hints.  
+Supports clearer UI states and debugging.
+
+### 10. Configurable Settings
+Persist language preference, recognition preference, and trigger behavior.  
+Settings apply without restart where possible.
+
+### 11. Local Diagnostics
+Keep diagnostics local by default.  
+No remote telemetry required in v1.
+
+### 12. Privacy and Retention Baseline
+Do not store raw audio by default.  
+Store at most 3 recent snippets with 24-hour expiry; rotate diagnostics at 7 days.
+
+### 13. Performance Baseline
+Target p50 first partial `<300ms`, p95 `<500ms`, low idle overhead, and stable long sessions.
+
+## v1.1 (Planned Enhancements)
+
+### 14. Quick Entry Panel
+Add a compact, keyboard-first quick entry surface for manual open/edit/insert flow.
+
+### 15. Menu Bar Recent Snippets
+Show recent local snippets for quick reuse in repeated workflows.
+
+### 16. Post-Insert Undo
+Allow undo of most recent insertion for a short window (3-5 seconds).
+
+### 17. Recovery Keyboard Shortcuts
+Support keyboard actions in failure states (`Retry`, `Copy`, `Open Settings`).
+
+## Later (Exploratory)
+
+### 18. Confidence-Based Highlighting
+Visually mark low-confidence words for fast correction.
+
+### 19. Adaptive Trigger Coaching
+Offer contextual tips when user repeatedly triggers failed short sessions.
+
+### 20. Optional Hands-Free Mode
+Provide non-default hands-free dictation mode after v1 reliability goals are met.
+
+## Non-Goals
+- Electron or any cross-platform shell
+- Whisper/bundled open-source ASR runtime
+- Cloud-first transcription architecture
