@@ -10,15 +10,23 @@ Define the recommended build order for all feature PRDs/task files, based on dep
 - Parallelize low-coupling work streams.
 
 ## 3. Dependency Order (High Level)
-1. Session + permission foundations
-2. Core speech/transcript loop
-3. Insertion reliability
-4. Settings/diagnostics/privacy
-5. Performance hardening
-6. v1.1 productivity enhancements
-7. later exploratory features
+1. Project setup and bootstrap
+2. Session + permission foundations
+3. Core speech/transcript loop
+4. Insertion reliability
+5. Settings/diagnostics/privacy
+6. Performance hardening
+7. v1.1 productivity enhancements
+8. later exploratory features
 
 ## 4. v1 Execution Plan (4-6 weeks)
+
+### Phase 0: Bootstrap (Week 0-1)
+- `tasks-project-setup.md`
+
+Exit criteria:
+- Repository structure, tooling, CI, and baseline app shell are ready.
+- Contributors can run build/test without setup ambiguity.
 
 ### Phase A: Foundation (Week 1)
 - `tasks-session-lifecycle-guardrails.md`

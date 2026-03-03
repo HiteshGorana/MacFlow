@@ -2,6 +2,9 @@
 
 This index links task files generated from all feature PRDs.
 
+## foundation
+- tasks-project-setup.md
+
 ## v1
 - tasks-hold-to-talk-dictation.md
 - tasks-real-time-partial-transcription.md

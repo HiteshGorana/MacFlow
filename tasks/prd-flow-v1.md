@@ -7,6 +7,9 @@ Scope and defaults used:
 - Success criteria: UX + reliability + performance
 - Timeline assumption: 4-6 weeks for v1 baseline
 
+## Foundation PRDs
+- [prd-project-setup.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-project-setup.md)
+
 ## v1 PRDs
 - [prd-hold-to-talk-dictation.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-hold-to-talk-dictation.md)
 - [prd-real-time-partial-transcription.md](/Users/hiteshgorana/Documents/side-projects/flow/tasks/prd-real-time-partial-transcription.md)
@@ -36,4 +39,4 @@ Scope and defaults used:
 ## Notes
 - Each PRD follows the `create-prd.md` section template.
 - `docs/protocol.md` remains the single source of truth for command/event contracts.
-- v1 delivery planning should prioritize the 13 v1 PRDs above.
+- Run `prd-project-setup.md` first, then prioritize the 14 v1 PRDs above.
