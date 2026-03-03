@@ -6,6 +6,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var holdToTalkEnabled: Bool
     public var partialTranscriptionEnabled: Bool
     public var finalTranscriptCommitEnabled: Bool
+    public var accessibilityInsertionEnabled: Bool
     public var enforceSingleSession: Bool
     public var didCompletePermissionOnboarding: Bool
 
@@ -15,6 +16,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         holdToTalkEnabled: Bool = true,
         partialTranscriptionEnabled: Bool = true,
         finalTranscriptCommitEnabled: Bool = true,
+        accessibilityInsertionEnabled: Bool = true,
         enforceSingleSession: Bool = true,
         didCompletePermissionOnboarding: Bool = false
     ) {
@@ -23,6 +25,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.holdToTalkEnabled = holdToTalkEnabled
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
         self.finalTranscriptCommitEnabled = finalTranscriptCommitEnabled
+        self.accessibilityInsertionEnabled = accessibilityInsertionEnabled
         self.enforceSingleSession = enforceSingleSession
         self.didCompletePermissionOnboarding = didCompletePermissionOnboarding
     }

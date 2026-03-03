@@ -34,6 +34,7 @@ Prevents overlapping dictation state.
 ### 6. Accessibility-First Insertion
 Insert text into focused app via Accessibility APIs.  
 Enables system-wide dictation behavior.
+Expose insertion success/failure state and retry for recoverable errors.
 
 ### 7. Fallback Insertion Path
 If direct insertion fails, preserve text and allow fallback insert/copy behavior.  

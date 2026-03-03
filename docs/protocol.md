@@ -41,6 +41,7 @@ Fields:
 - `patch`: partial config object
   - `patch.preferOnDeviceRecognition: Bool?`
   - `patch.finalTranscriptCommitEnabled: Bool?`
+  - `patch.accessibilityInsertionEnabled: Bool?`
 - `source`: `settings | startup | migration`
 
 ## 5. Events
@@ -75,6 +76,10 @@ Fields:
 - `method`: `accessibility | fallback`
 - `targetAppBundleId: String?`
 - `errorCode: String?`
+
+Behavior notes:
+- `method=accessibility` is the v1 default insertion path.
+- `targetAppBundleId` is included when the focused-app target is known.
 
 ### `error`
 Operational error surfaced to UI/diagnostics.

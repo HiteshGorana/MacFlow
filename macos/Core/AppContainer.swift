@@ -11,6 +11,13 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var holdToTalkEnabled: Bool
     @Published public private(set) var partialTranscriptionEnabled: Bool
     @Published public private(set) var finalTranscriptCommitEnabled: Bool
+    @Published public private(set) var accessibilityInsertionEnabled: Bool
+    @Published public private(set) var insertionState: InsertionExecutionState = .idle
+    @Published public private(set) var insertionStatusMessage: String?
+    @Published public private(set) var insertionAttemptCount = 0
+    @Published public private(set) var lastInsertionMethod: InsertionMethod?
+    @Published public private(set) var lastInsertionTargetAppBundleId: String?
+    @Published public private(set) var lastInsertedText = ""
     @Published public private(set) var isHoldToTalkActive = false
     @Published public private(set) var lastHoldToTalkDurationMs: Int?
     @Published public private(set) var partialTranscript = ""
@@ -43,6 +50,7 @@ public final class AppContainer: ObservableObject {
     private let snippetRetentionWindowMs: Int64 = 86_400_000
     private var holdToTalkStartedAtMs: Int64?
     private var dictationStartedAtMs: Int64?
+    private var activeTargetAppBundleId: String?
     private var finalizedSessionIds = Set<UUID>()
     private var finalizedSessionOrder: [UUID] = []
     private let timestampProvider: () -> Int64
@@ -67,6 +75,7 @@ public final class AppContainer: ObservableObject {
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
         self.finalTranscriptCommitEnabled = configStore.config.finalTranscriptCommitEnabled
+        self.accessibilityInsertionEnabled = configStore.config.accessibilityInsertionEnabled
 
         if let streamingService = speechService as? PartialTranscriptionStreamingService {
             streamingService.partialTranscriptHandler = { [weak self] text, stability in
@@ -125,16 +134,20 @@ public final class AppContainer: ObservableObject {
             targetAppBundleId: targetAppBundleId
         )
         appendCommand(.dictationStart(startCommand))
+        activeTargetAppBundleId = nil
 
         do {
             try speechService.startDictation()
             activeSessionId = sessionId
+            activeTargetAppBundleId = targetAppBundleId
             isListening = true
             sessionState = .listening(sessionId: sessionId)
             dictationStartedAtMs = currentTimestampMs()
             clearPartialTranscriptState(resetLatency: true)
             finalTranscriptCommitState = .idle
             finalTranscriptCommitMessage = nil
+            insertionState = .idle
+            insertionStatusMessage = nil
             pruneExpiredTranscriptSnippets()
             lastError = nil
             currentErrorEvent = nil
@@ -215,6 +228,7 @@ public final class AppContainer: ObservableObject {
         let finalPartialSnapshot = partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
         let finalPartialStability = partialTranscriptStability
         let sessionDurationMs = currentSessionDurationMs()
+        let insertionTargetAppBundleId = activeTargetAppBundleId
         let shouldCommitFinalTranscript =
             !finalPartialSnapshot.isEmpty && (finalTranscriptCommitEnabled || reason != .userRelease)
         let shouldInsertCommittedTranscript = reason == .userRelease
@@ -248,6 +262,7 @@ public final class AppContainer: ObservableObject {
                 confidence: finalPartialStability,
                 durationMs: sessionDurationMs,
                 sessionIdOverride: sessionId,
+                targetAppBundleIdOverride: insertionTargetAppBundleId,
                 shouldInsert: shouldInsertCommittedTranscript,
                 isAutoCommit: true
             )
@@ -257,6 +272,7 @@ public final class AppContainer: ObservableObject {
         }
 
         dictationStartedAtMs = nil
+        activeTargetAppBundleId = nil
         diagnosticsService.log(.info("dictation.stop:\(reason.rawValue):\(sessionId.uuidString)"))
     }
 
@@ -293,6 +309,7 @@ public final class AppContainer: ObservableObject {
         confidence: Double? = nil,
         durationMs: Int = 0,
         sessionIdOverride: UUID? = nil,
+        targetAppBundleIdOverride: String? = nil,
         shouldInsert: Bool = true,
         isAutoCommit: Bool = false
     ) {
@@ -311,6 +328,7 @@ public final class AppContainer: ObservableObject {
             diagnosticsService.log(.info("transcript.final.duplicate_ignored:\(sessionId.uuidString)"))
             return
         }
+        let targetAppBundleId = targetAppBundleIdOverride ?? activeTargetAppBundleId
 
         let timestampMs = currentTimestampMs()
         lastTranscript = normalizedText
@@ -339,55 +357,38 @@ public final class AppContainer: ObservableObject {
             if !isListening {
                 sessionState = .completed(sessionId: sessionId)
             }
+            insertionState = .idle
+            insertionStatusMessage = "Transcript committed without insertion."
             diagnosticsService.log(.info("transcript.final.committed_no_insert"))
             return
         }
 
-        do {
-            try insertionService.insert(text: normalizedText)
-            lastError = nil
-            currentErrorEvent = nil
-            lastCompletedSessionId = sessionId
-            finalTranscriptCommitState = .committed
-            finalTranscriptCommitMessage = "Final transcript inserted."
-            if !isListening {
-                sessionState = .completed(sessionId: sessionId)
-            }
-            appendEvent(
-                .insertionResult(
-                    InsertionResultEvent(
-                        sessionId: sessionId,
-                        timestampMs: currentTimestampMs(),
-                        success: true,
-                        method: .accessibility
-                    )
-                )
-            )
-            let source = isAutoCommit ? "stop_auto_commit" : "service_or_manual"
-            diagnosticsService.log(.info("insertion.result.success:\(source)"))
-        } catch {
-            finalTranscriptCommitState = .failed
-            finalTranscriptCommitMessage = "Final transcript captured, insertion failed."
-            appendEvent(
-                .insertionResult(
-                    InsertionResultEvent(
-                        sessionId: sessionId,
-                        timestampMs: currentTimestampMs(),
-                        success: false,
-                        method: .accessibility,
-                        errorCode: "insertion_failed"
-                    )
-                )
-            )
-            setError(
-                "Insertion failed: \(error.localizedDescription)",
-                sessionId: sessionId,
-                code: "insertion_failed",
-                recoverable: true,
-                recommendedAction: "Use fallback insertion or copy transcript."
-            )
-            diagnosticsService.log(.error("insertion.result.failure"))
+        performAccessibilityInsertion(
+            text: normalizedText,
+            sessionId: sessionId,
+            targetAppBundleId: targetAppBundleId,
+            isAutoCommit: isAutoCommit,
+            updatesFinalCommitState: true
+        )
+    }
+
+    @discardableResult
+    public func retryAccessibilityInsertion() -> Bool {
+        let normalizedText = lastTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedText.isEmpty else {
+            insertionStatusMessage = "No transcript available for insertion retry."
+            return false
         }
+
+        let sessionId = lastCompletedSessionId ?? resolvedSessionIdForEvent()
+        performAccessibilityInsertion(
+            text: normalizedText,
+            sessionId: sessionId,
+            targetAppBundleId: lastInsertionTargetAppBundleId,
+            isAutoCommit: false,
+            updatesFinalCommitState: false
+        )
+        return true
     }
 
     public func handleInterruption(
@@ -399,6 +400,7 @@ public final class AppContainer: ObservableObject {
         } else {
             isListening = false
             activeSessionId = nil
+            activeTargetAppBundleId = nil
             isHoldToTalkActive = false
             holdToTalkStartedAtMs = nil
             clearPartialTranscriptState(resetLatency: false)
@@ -603,6 +605,31 @@ public final class AppContainer: ObservableObject {
         } catch {
             setError(
                 "Unable to save partial transcription settings.",
+                sessionId: nil,
+                code: FlowErrorCode.configSaveFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry after checking local storage permissions."
+            )
+        }
+    }
+
+    public func setAccessibilityInsertionEnabled(_ isEnabled: Bool) {
+        accessibilityInsertionEnabled = isEnabled
+
+        var config = configStore.config
+        config.accessibilityInsertionEnabled = isEnabled
+        configStore.config = config
+
+        do {
+            try configStore.save()
+            appendConfigUpdateCommand(
+                patch: ConfigPatch(accessibilityInsertionEnabled: isEnabled),
+                source: .settings
+            )
+            diagnosticsService.log(.info("config.update.accessibilityInsertionEnabled:\(isEnabled)"))
+        } catch {
+            setError(
+                "Unable to save accessibility insertion preference.",
                 sessionId: nil,
                 code: FlowErrorCode.configSaveFailed.rawValue,
                 recoverable: true,
@@ -836,6 +863,107 @@ public final class AppContainer: ObservableObject {
             onDeviceRecognitionMessage =
                 "On-device recognition is unavailable for this speech configuration. Using fallback recognition."
             diagnosticsService.log(.error("on_device.preference.unavailable_fallback"))
+        }
+    }
+
+    private func performAccessibilityInsertion(
+        text: String,
+        sessionId: UUID,
+        targetAppBundleId: String?,
+        isAutoCommit: Bool,
+        updatesFinalCommitState: Bool
+    ) {
+        lastInsertionMethod = .accessibility
+        lastInsertionTargetAppBundleId = targetAppBundleId
+        lastInsertedText = text
+        insertionAttemptCount += 1
+        insertionState = .inserting
+        insertionStatusMessage = "Inserting transcript via Accessibility..."
+
+        guard accessibilityInsertionEnabled else {
+            insertionState = .failed
+            insertionStatusMessage = "Accessibility insertion is disabled."
+            if updatesFinalCommitState {
+                finalTranscriptCommitState = .failed
+                finalTranscriptCommitMessage = "Final transcript captured, insertion skipped."
+            }
+            appendEvent(
+                .insertionResult(
+                    InsertionResultEvent(
+                        sessionId: sessionId,
+                        timestampMs: currentTimestampMs(),
+                        success: false,
+                        method: .accessibility,
+                        targetAppBundleId: targetAppBundleId,
+                        errorCode: "accessibility_insertion_disabled"
+                    )
+                )
+            )
+            setError(
+                "Accessibility insertion is disabled.",
+                sessionId: sessionId,
+                code: FlowErrorCode.insertionFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Enable accessibility insertion in settings."
+            )
+            diagnosticsService.log(.error("insertion.accessibility.disabled"))
+            return
+        }
+
+        do {
+            try insertionService.insert(text: text)
+            lastError = nil
+            currentErrorEvent = nil
+            lastCompletedSessionId = sessionId
+            insertionState = .success
+            insertionStatusMessage = "Inserted into the focused app via Accessibility."
+            if updatesFinalCommitState {
+                finalTranscriptCommitState = .committed
+                finalTranscriptCommitMessage = "Final transcript inserted."
+            }
+            if !isListening {
+                sessionState = .completed(sessionId: sessionId)
+            }
+            appendEvent(
+                .insertionResult(
+                    InsertionResultEvent(
+                        sessionId: sessionId,
+                        timestampMs: currentTimestampMs(),
+                        success: true,
+                        method: .accessibility,
+                        targetAppBundleId: targetAppBundleId
+                    )
+                )
+            )
+            let source = isAutoCommit ? "stop_auto_commit" : "manual_or_service"
+            diagnosticsService.log(.info("insertion.result.success:\(source)"))
+        } catch {
+            insertionState = .failed
+            insertionStatusMessage = "Accessibility insertion failed."
+            if updatesFinalCommitState {
+                finalTranscriptCommitState = .failed
+                finalTranscriptCommitMessage = "Final transcript captured, insertion failed."
+            }
+            appendEvent(
+                .insertionResult(
+                    InsertionResultEvent(
+                        sessionId: sessionId,
+                        timestampMs: currentTimestampMs(),
+                        success: false,
+                        method: .accessibility,
+                        targetAppBundleId: targetAppBundleId,
+                        errorCode: FlowErrorCode.insertionFailed.rawValue
+                    )
+                )
+            )
+            setError(
+                "Insertion failed: \(error.localizedDescription)",
+                sessionId: sessionId,
+                code: FlowErrorCode.insertionFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Use fallback insertion or copy transcript."
+            )
+            diagnosticsService.log(.error("insertion.result.failure"))
         }
     }
 
