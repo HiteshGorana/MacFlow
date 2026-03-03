@@ -32,5 +32,6 @@ This index links task files generated from all feature PRDs.
 - tasks-optional-hands-free-mode.md
 
 ## Status
+- Foundation setup track: complete
 - Phase 1 parent tasks: complete
 - Phase 2 sub-task expansion: complete

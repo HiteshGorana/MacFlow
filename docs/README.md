@@ -10,3 +10,17 @@ Use this folder as the source of truth for product and implementation decisions.
 - [sequence.md](/Users/hiteshgorana/Documents/side-projects/flow/docs/sequence.md): dependency-aware implementation order and release checkpoints.
 
 If behavior changes, update the owning doc first, then update implementation and tests.
+
+## Developer Setup (Bootstrap)
+
+Project bootstrap planning artifacts live in:
+- `/tasks/prd-project-setup.md`
+- `/tasks/tasks-project-setup.md`
+
+Quick start:
+1. `swift --version` (ensure Swift 6+ on macOS).
+2. `swift build`
+3. `swift test`
+
+If the app target is needed locally:
+1. `swift run FlowApp`

@@ -1,0 +1,8 @@
+.build/
+.swiftpm/
+Package.resolved
+DerivedData/
+*.xcuserstate
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+.DS_Store
