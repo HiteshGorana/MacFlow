@@ -66,6 +66,7 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
 7. On stop/release, recognition finalizes and emits `transcript.final`.
 8. `InsertionService` writes into focused target and emits `insertion.result` when insertion is requested.
 9. Final transcript is also committed to local snippet history for recovery/reuse.
+   Menu bar reuse path supports one-click snippet copy via local clipboard fallback service.
 10. `dictation.stop` clears recognition/audio resources safely.
 
 ## 8. Compatibility Matrix

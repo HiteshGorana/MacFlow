@@ -69,6 +69,7 @@ Target p50 first partial `<300ms`, p95 `<500ms`, low idle overhead, and stable l
 
 ### 14. Menu Bar Recent Snippets
 Show recent local snippets for quick reuse in repeated workflows.
+Allow one-click snippet copy from the menu bar with explicit success/failure feedback.
 
 ## v1.1 (Planned Enhancements)
 

@@ -91,11 +91,32 @@ public struct StatusMenuView: View {
                     .foregroundStyle(.secondary)
 
                 ForEach(container.recentTranscriptSnippets) { snippet in
-                    Text(snippet.text)
-                        .font(.caption2)
-                        .lineLimit(1)
-                        .accessibilityLabel("Recent transcript snippet")
+                    HStack(spacing: 8) {
+                        Text(snippet.text)
+                            .font(.caption2)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityLabel("Recent transcript snippet")
+
+                        Button("Copy") {
+                            _ = container.copyRecentSnippetToClipboard(snippetId: snippet.id)
+                        }
+                        .buttonStyle(.bordered)
+                        .controlSize(.mini)
+                        .accessibilityLabel("Copy recent transcript snippet")
+                    }
                 }
+
+                if let snippetMessage = container.recentSnippetActionMessage, !snippetMessage.isEmpty {
+                    Text(snippetMessage)
+                        .font(.caption2)
+                        .foregroundStyle(snippetActionColor)
+                        .accessibilityLabel("Recent snippet action status")
+                }
+            } else {
+                Text("No recent snippets yet.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
 
             if let activeError = container.currentErrorEvent {
@@ -156,6 +177,19 @@ public struct StatusMenuView: View {
         case .pending:
             return .blue
         case .committed:
+            return .green
+        case .failed:
+            return .red
+        }
+    }
+
+    private var snippetActionColor: Color {
+        switch container.recentSnippetActionState {
+        case .idle:
+            return .secondary
+        case .active:
+            return .blue
+        case .success:
             return .green
         case .failed:
             return .red

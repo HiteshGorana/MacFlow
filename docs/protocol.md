@@ -53,6 +53,7 @@ Fields:
 Diagnostics note:
 - Local diagnostics refresh/export/clear operations are service-local and do not emit protocol commands.
 - Privacy/retention maintenance operations are also service-local and do not emit protocol commands.
+- Menu-bar snippet copy/reuse operations are local UI/service actions and do not emit protocol commands.
 
 ## 5. Events
 

@@ -37,6 +37,10 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var finalTranscriptCommitState: FinalTranscriptCommitState = .idle
     @Published public private(set) var finalTranscriptCommitMessage: String?
     @Published public private(set) var recentTranscriptSnippets: [TranscriptSnippet] = []
+    @Published public private(set) var recentSnippetActionState: MenuBarSnippetActionState = .idle
+    @Published public private(set) var recentSnippetActionMessage: String?
+    @Published public private(set) var recentSnippetCopyCount = 0
+    @Published public private(set) var lastCopiedSnippetId: UUID?
     @Published public private(set) var sessionState: SessionLifecycleState = .idle
     @Published public private(set) var activeSessionId: UUID?
     @Published public private(set) var lastCompletedSessionId: UUID?
@@ -754,10 +758,50 @@ public final class AppContainer: ObservableObject {
     public func clearRecentTranscriptSnippets() {
         let removedCount = recentTranscriptSnippets.count
         recentTranscriptSnippets.removeAll()
+        lastCopiedSnippetId = nil
+        recentSnippetActionState = .idle
+        recentSnippetActionMessage = nil
         lastSnippetPruneCount = removedCount
         privacyRetentionState = .success
         privacyRetentionMessage = "Cleared \(removedCount) recent transcript snippet(s)."
         diagnosticsService.log(.info("privacy.snippets.cleared:\(removedCount)"))
+    }
+
+    @discardableResult
+    public func copyRecentSnippetToClipboard(snippetId: UUID) -> Bool {
+        guard let snippet = recentTranscriptSnippets.first(where: { $0.id == snippetId }) else {
+            recentSnippetActionState = .failed
+            recentSnippetActionMessage = "Snippet is no longer available."
+            return false
+        }
+
+        recentSnippetActionState = .active
+        recentSnippetActionMessage = "Copying snippet..."
+
+        do {
+            try fallbackInsertionService.copyToClipboard(text: snippet.text)
+            recentSnippetActionState = .success
+            recentSnippetActionMessage = "Snippet copied to clipboard."
+            lastCopiedSnippetId = snippet.id
+            recentSnippetCopyCount += 1
+            if currentErrorEvent?.code == FlowErrorCode.snippetReuseFailed.rawValue {
+                clearError()
+            }
+            diagnosticsService.log(.info("snippet.copy.success:\(snippet.id.uuidString)"))
+            return true
+        } catch {
+            recentSnippetActionState = .failed
+            recentSnippetActionMessage = "Unable to copy snippet."
+            setError(
+                "Unable to copy recent snippet.",
+                sessionId: snippet.sessionId,
+                code: FlowErrorCode.snippetReuseFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry snippet copy or copy text manually."
+            )
+            diagnosticsService.log(.error("snippet.copy.failed:\(snippet.id.uuidString)"))
+            return false
+        }
     }
 
     public func exportDiagnostics() {
@@ -863,6 +907,15 @@ public final class AppContainer: ObservableObject {
             }
             dismissCurrentError()
             return true
+        case .snippetReuseFailed:
+            if let snippetId = lastCopiedSnippetId {
+                return copyRecentSnippetToClipboard(snippetId: snippetId)
+            }
+            if let fallbackSnippetId = recentTranscriptSnippets.first?.id {
+                return copyRecentSnippetToClipboard(snippetId: fallbackSnippetId)
+            }
+            dismissCurrentError()
+            return false
         case .configSaveFailed:
             refreshPermissionState()
             dismissCurrentError()
@@ -1466,6 +1519,8 @@ public final class AppContainer: ObservableObject {
         if recentTranscriptSnippets.count > maxRecentSnippetHistory {
             recentTranscriptSnippets.removeLast(recentTranscriptSnippets.count - maxRecentSnippetHistory)
         }
+        recentSnippetActionState = .idle
+        recentSnippetActionMessage = nil
     }
 
     @discardableResult
@@ -1475,6 +1530,11 @@ public final class AppContainer: ObservableObject {
         let beforeCount = recentTranscriptSnippets.count
         recentTranscriptSnippets.removeAll { snippet in
             snippet.timestampMs < expirationCutoff
+        }
+        if let copiedSnippetId = lastCopiedSnippetId,
+            recentTranscriptSnippets.contains(where: { $0.id == copiedSnippetId }) == false
+        {
+            lastCopiedSnippetId = nil
         }
         return beforeCount - recentTranscriptSnippets.count
     }

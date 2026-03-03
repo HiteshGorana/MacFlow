@@ -24,6 +24,7 @@ Design direction combines:
 - Status icon reflects `idle`, `listening`, or `error`.
 - Popover actions: Start Dictation, Stop, Settings, Diagnostics.
 - Shows up to 3 recent snippets (local-only, 24-hour expiry).
+- Each snippet supports quick copy for immediate reuse.
 
 ### 4.2 Floating Dictation Bar (`v1`)
 - Appears only during active dictation.

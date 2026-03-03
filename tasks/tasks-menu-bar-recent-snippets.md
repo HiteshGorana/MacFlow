@@ -2,8 +2,8 @@
 
 - macos/Features/MenuBar/ - Feature UI/state surface for Menu Bar Recent Snippets.
 - macos/Core/ - Core service logic for Snippet list persistence and menu rendering.
-- tests/unit/menu-bar-recent-snippetsTests.swift - Unit tests for core logic and state transitions.
-- tests/integration/menu-bar-recent-snippetsIntegrationTests.swift - Integration coverage for happy path and recovery path.
+- tests/unit/MenuBarRecentSnippetsTests.swift - Unit tests for core logic and state transitions.
+- tests/integration/MenuBarRecentSnippetsIntegrationTests.swift - Integration coverage for happy path and recovery path.
 - docs/protocol.md - Command/event contract updates if message behavior changes.
 - docs/features.md - Scope verification (v1) and behavior alignment.
 
@@ -13,6 +13,14 @@
 - Release scope target: v1.
 - Keep implementation aligned with docs/architecture.md and docs/ui-ux.md.
 
+### Implementation Notes
+
+- Show up to 3 recent local snippets in the menu bar with newest-first ordering.
+- Add one-click snippet reuse via clipboard copy from menu bar.
+- Surface snippet action states (`idle`, `active`, `success`, `failed`) and recovery hints.
+- Keep snippet reuse local-only and preserve transcript history on snippet action failures.
+- Keep protocol unchanged (menu snippet actions are local service operations).
+
 ## Instructions for Completing Tasks
 
 IMPORTANT: As you complete each task, check it off by changing - [ ] to - [x].
@@ -20,30 +28,30 @@ Update this file after each sub-task completion.
 
 ## Tasks
 
-- [ ] 0.0 Create feature branch
-  - [ ] 0.1 Create and checkout a branch (for example: git checkout -b feature/menu-bar-recent-snippets)
+- [x] 0.0 Create feature branch
+  - [x] 0.1 Create and checkout a branch (for example: git checkout -b feature/menu-bar-recent-snippets)
 
-- [ ] 1.0 Review PRD and lock acceptance criteria for Menu Bar Recent Snippets
-  - [ ] 1.1 Read tasks/prd-menu-bar-recent-snippets.md and copy acceptance criteria into implementation notes.
-  - [ ] 1.2 Confirm in-scope and out-of-scope behavior against docs/features.md (v1).
-  - [ ] 1.3 Identify protocol, UX, and architecture dependencies before coding.
+- [x] 1.0 Review PRD and lock acceptance criteria for Menu Bar Recent Snippets
+  - [x] 1.1 Read tasks/prd-menu-bar-recent-snippets.md and copy acceptance criteria into implementation notes.
+  - [x] 1.2 Confirm in-scope and out-of-scope behavior against docs/features.md (v1).
+  - [x] 1.3 Identify protocol, UX, and architecture dependencies before coding.
 
-- [ ] 2.0 Implement core Menu Bar Recent Snippets behavior in macOS modules
-  - [ ] 2.1 Add/modify core services under macos/Core for Snippet list persistence and menu rendering.
-  - [ ] 2.2 Wire command/event interactions to follow docs/protocol.md where applicable.
-  - [ ] 2.3 Add state persistence/config handling needed for this feature.
+- [x] 2.0 Implement core Menu Bar Recent Snippets behavior in macOS modules
+  - [x] 2.1 Add/modify core services under macos/Core for Snippet list persistence and menu rendering.
+  - [x] 2.2 Wire command/event interactions to follow docs/protocol.md where applicable.
+  - [x] 2.3 Add state persistence/config handling needed for this feature.
 
-- [ ] 3.0 Integrate UI/UX states and user-facing controls for Menu Bar Recent Snippets
-  - [ ] 3.1 Implement SwiftUI states/components in macos/Features/MenuBar/.
-  - [ ] 3.2 Add user feedback for active, success, and error states.
-  - [ ] 3.3 Validate keyboard accessibility and VoiceOver labels for new controls.
+- [x] 3.0 Integrate UI/UX states and user-facing controls for Menu Bar Recent Snippets
+  - [x] 3.1 Implement SwiftUI states/components in macos/Features/MenuBar/.
+  - [x] 3.2 Add user feedback for active, success, and error states.
+  - [x] 3.3 Validate keyboard accessibility and VoiceOver labels for new controls.
 
-- [ ] 4.0 Add unit/integration coverage and failure-path handling
-  - [ ] 4.1 Add unit tests for feature logic, edge conditions, and state transitions.
-  - [ ] 4.2 Add integration tests covering the primary flow and at least one failure/recovery path.
-  - [ ] 4.3 Verify transcript preservation/no data loss behaviors where applicable.
+- [x] 4.0 Add unit/integration coverage and failure-path handling
+  - [x] 4.1 Add unit tests for feature logic, edge conditions, and state transitions.
+  - [x] 4.2 Add integration tests covering the primary flow and at least one failure/recovery path.
+  - [x] 4.3 Verify transcript preservation/no data loss behaviors where applicable.
 
-- [ ] 5.0 Validate against performance/privacy guardrails and update docs
-  - [ ] 5.1 Run feature QA checklist and confirm expected behavior in target apps.
-  - [ ] 5.2 Check performance/privacy expectations against AGENTS.md and docs/architecture.md.
-  - [ ] 5.3 Update docs and task checkboxes to reflect final implementation state.
+- [x] 5.0 Validate against performance/privacy guardrails and update docs
+  - [x] 5.1 Run feature QA checklist and confirm expected behavior in target apps.
+  - [x] 5.2 Check performance/privacy expectations against AGENTS.md and docs/architecture.md.
+  - [x] 5.3 Update docs and task checkboxes to reflect final implementation state.

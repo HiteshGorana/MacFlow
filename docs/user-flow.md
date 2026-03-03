@@ -49,7 +49,8 @@ User speaks one sentence, sees insertion success, then lands in menu bar mode.
 1. User repeats short dictation bursts across apps.
 2. Each burst creates one final insertable segment.
 3. Menu bar shows up to 3 recent snippets for quick reuse.
-4. Snippet history auto-expires after 24 hours.
+4. User can copy a snippet directly from menu bar when needed.
+5. Snippet history auto-expires after 24 hours.
 
 ## 8. Flow D: Error and Recovery (`v1`)
 
