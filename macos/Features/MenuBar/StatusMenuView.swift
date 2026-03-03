@@ -53,10 +53,21 @@ public struct StatusMenuView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if let lastError = container.lastError {
-                Text(lastError)
+            if let activeError = container.currentErrorEvent {
+                Text(activeError.message)
                     .font(.caption2)
                     .foregroundStyle(.red)
+
+                Text(activeError.code)
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+
+                if activeError.recoverable {
+                    Button("Retry Recovery") {
+                        _ = container.retryLastRecoverableError()
+                    }
+                    .font(.caption)
+                }
             }
 
             SettingsLink {

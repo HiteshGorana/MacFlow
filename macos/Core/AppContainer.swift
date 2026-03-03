@@ -10,6 +10,8 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var lastCompletedSessionId: UUID?
     @Published public private(set) var recentCommands: [FlowCommand] = []
     @Published public private(set) var recentEvents: [FlowEvent] = []
+    @Published public private(set) var currentErrorEvent: ErrorEvent?
+    @Published public private(set) var errorHistory: [ErrorEvent] = []
     @Published public private(set) var permissionStatuses: [PermissionKind: PermissionAuthorizationStatus] = [:]
     @Published public private(set) var missingPermissions: [PermissionKind] = []
     @Published public private(set) var permissionOnboardingState: PermissionOnboardingState = .onboarding
@@ -21,6 +23,7 @@ public final class AppContainer: ObservableObject {
     public let diagnosticsService: DiagnosticsService
     public let configStore: ConfigStore
     private let maxProtocolHistory = 50
+    private let maxErrorHistory = 50
 
     public init(
         speechService: SpeechService = StubSpeechService(),
@@ -88,6 +91,7 @@ public final class AppContainer: ObservableObject {
             isListening = true
             sessionState = .listening(sessionId: sessionId)
             lastError = nil
+            currentErrorEvent = nil
             diagnosticsService.log(.info("dictation.start:\(sessionId.uuidString)"))
         } catch {
             setError(
@@ -149,6 +153,7 @@ public final class AppContainer: ObservableObject {
         do {
             try insertionService.insert(text: text)
             lastError = nil
+            currentErrorEvent = nil
             lastCompletedSessionId = sessionId
             if !isListening {
                 sessionState = .completed(sessionId: sessionId)
@@ -347,8 +352,51 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    @discardableResult
+    public func retryLastRecoverableError() -> Bool {
+        let targetError = currentErrorEvent ?? errorHistory.last
+        guard let targetError, targetError.recoverable else { return false }
+
+        switch FlowErrorCode(rawValue: targetError.code) {
+        case .permissionsMissing, .permissionRecoveryRequired:
+            requestMissingPermissions()
+            return true
+        case .permissionOpenSettingsFailed:
+            if let kind = missingPermissions.first {
+                openPermissionSettings(for: kind)
+                return true
+            }
+            refreshPermissionState()
+            return true
+        case .dictationStartFailed, .sessionInterruption, .sessionNotActive:
+            startDictation(triggerSource: .ui)
+            return true
+        case .sessionAlreadyActive:
+            if isListening {
+                stopDictation(reason: .userCancel)
+                return true
+            }
+            return false
+        case .insertionFailed:
+            dismissCurrentError()
+            return true
+        case .configSaveFailed:
+            refreshPermissionState()
+            dismissCurrentError()
+            return true
+        case .none:
+            dismissCurrentError()
+            return false
+        }
+    }
+
+    public func dismissCurrentError() {
+        clearError()
+    }
+
     public func clearError() {
         lastError = nil
+        currentErrorEvent = nil
         switch sessionState {
         case .failed:
             if let sessionId = activeSessionId, isListening {
@@ -370,21 +418,24 @@ public final class AppContainer: ObservableObject {
         recoverable: Bool,
         recommendedAction: String?
     ) {
-        lastError = message
-        sessionState = .failed(sessionId: sessionId)
-        appendEvent(
-            .error(
-                ErrorEvent(
-                    sessionId: sessionId,
-                    timestampMs: currentTimestampMs(),
-                    code: code,
-                    message: message,
-                    recoverable: recoverable,
-                    recommendedAction: recommendedAction
-                )
-            )
+        let errorEvent = ErrorEvent(
+            sessionId: sessionId,
+            timestampMs: currentTimestampMs(),
+            code: code,
+            message: message,
+            recoverable: recoverable,
+            recommendedAction: recommendedAction
         )
-        diagnosticsService.log(.error("[\(code)] \(message)"))
+
+        lastError = message
+        currentErrorEvent = errorEvent
+        sessionState = .failed(sessionId: sessionId)
+        appendEvent(.error(errorEvent))
+        appendError(errorEvent)
+        let recommendation = recommendedAction ?? "none"
+        diagnosticsService.log(
+            .error("[\(code)] recoverable=\(recoverable) action=\(recommendation) message=\(message)")
+        )
     }
 
     private func setPermissionOnboardingCompleted(_ isCompleted: Bool, source: ConfigUpdateSource) {
@@ -446,6 +497,13 @@ public final class AppContainer: ObservableObject {
         recentEvents.append(event)
         if recentEvents.count > maxProtocolHistory {
             recentEvents.removeFirst(recentEvents.count - maxProtocolHistory)
+        }
+    }
+
+    private func appendError(_ event: ErrorEvent) {
+        errorHistory.append(event)
+        if errorHistory.count > maxErrorHistory {
+            errorHistory.removeFirst(errorHistory.count - maxErrorHistory)
         }
     }
 

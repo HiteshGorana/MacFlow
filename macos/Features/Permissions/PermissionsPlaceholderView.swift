@@ -46,12 +46,7 @@ public struct PermissionsPlaceholderView: View {
                     .accessibilityLabel("Permission recovery guidance")
             }
 
-            if let lastError = container.lastError {
-                Text(lastError)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .accessibilityLabel("Permission error")
-            }
+            ErrorPipelinePanel(container: container)
 
             Spacer()
         }
@@ -91,6 +86,71 @@ public struct PermissionsPlaceholderView: View {
             return "All required permissions are granted."
         case .recoveryRequired(let kind):
             return "\(kind.displayName) permission needs recovery. Open System Settings and grant access."
+        }
+    }
+}
+
+private struct ErrorPipelinePanel: View {
+    @ObservedObject var container: AppContainer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let activeError = container.currentErrorEvent {
+                Divider()
+                Text("Active Error")
+                    .font(.headline)
+                Text(activeError.message)
+                    .font(.subheadline)
+                    .foregroundStyle(.red)
+                    .accessibilityLabel("Active error message")
+
+                Text("Code: \(activeError.code)")
+                    .font(.caption2.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .accessibilityLabel("Error code \(activeError.code)")
+
+                if let action = activeError.recommendedAction {
+                    Text("Recommended: \(action)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Recommended recovery action")
+                }
+
+                HStack(spacing: 10) {
+                    if activeError.recoverable {
+                        Button("Retry Recovery") {
+                            _ = container.retryLastRecoverableError()
+                        }
+                        .keyboardShortcut("e", modifiers: [.command, .shift])
+                        .accessibilityLabel("Retry recommended recovery action")
+                    }
+
+                    Button("Dismiss Error") {
+                        container.dismissCurrentError()
+                    }
+                    .accessibilityLabel("Dismiss current error")
+                }
+            }
+
+            if !container.errorHistory.isEmpty {
+                Divider()
+                Text("Recent Errors")
+                    .font(.headline)
+
+                let recentErrors = Array(container.errorHistory.suffix(3).reversed())
+                ForEach(Array(recentErrors.enumerated()), id: \.offset) { _, event in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(event.code)
+                            .font(.caption2.monospaced())
+                            .foregroundStyle(.secondary)
+                        Text(event.message)
+                            .font(.caption)
+                            .lineLimit(2)
+                    }
+                    .accessibilityLabel("Recent error \(event.code): \(event.message)")
+                }
+            }
         }
     }
 }
