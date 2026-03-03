@@ -16,15 +16,25 @@ public struct StatusMenuView: View {
                     ? (container.isListening ? .active : .neutral) : .error
             )
 
-            Button(container.isListening ? "Stop Dictation" : "Start Dictation") {
-                if container.isListening {
-                    container.stopDictation()
+            HoldToTalkButton(
+                idleTitle: "Hold to Talk",
+                activeTitle: "Release to Stop",
+                isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
+                isActive: container.isHoldToTalkActive,
+                onPress: { container.beginHoldToTalk(triggerSource: .ui) },
+                onRelease: { container.endHoldToTalk(reason: .userRelease) }
+            )
+
+            Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
+                if container.isHoldToTalkActive {
+                    container.endHoldToTalk(reason: .userRelease)
                 } else {
-                    container.startDictation()
+                    container.beginHoldToTalk(triggerSource: .hotkey)
                 }
             }
             .keyboardShortcut(.space, modifiers: [.command, .shift])
-            .disabled(!container.isListening && !container.missingPermissions.isEmpty)
+            .disabled(!container.holdToTalkEnabled || !container.missingPermissions.isEmpty)
+            .font(.caption)
 
             if !container.missingPermissions.isEmpty {
                 Text("Permissions required: \(container.missingPermissions.map(\.displayName).joined(separator: ", "))")

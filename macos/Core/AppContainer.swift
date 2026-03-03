@@ -5,6 +5,9 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var isListening = false
     @Published public private(set) var lastTranscript = ""
     @Published public private(set) var lastError: String?
+    @Published public private(set) var holdToTalkEnabled: Bool
+    @Published public private(set) var isHoldToTalkActive = false
+    @Published public private(set) var lastHoldToTalkDurationMs: Int?
     @Published public private(set) var sessionState: SessionLifecycleState = .idle
     @Published public private(set) var activeSessionId: UUID?
     @Published public private(set) var lastCompletedSessionId: UUID?
@@ -24,6 +27,7 @@ public final class AppContainer: ObservableObject {
     public let configStore: ConfigStore
     private let maxProtocolHistory = 50
     private let maxErrorHistory = 50
+    private var holdToTalkStartedAtMs: Int64?
 
     public init(
         speechService: SpeechService = StubSpeechService(),
@@ -37,6 +41,7 @@ public final class AppContainer: ObservableObject {
         self.permissionService = permissionService
         self.diagnosticsService = diagnosticsService
         self.configStore = configStore
+        self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         refreshPermissionState()
     }
 
@@ -104,6 +109,48 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    public func beginHoldToTalk(
+        triggerSource: DictationTriggerSource = .ui,
+        targetAppBundleId: String? = nil
+    ) {
+        guard holdToTalkEnabled else {
+            setError(
+                "Hold-to-talk is disabled. Enable it in Dictation settings.",
+                sessionId: nil,
+                code: FlowErrorCode.holdToTalkDisabled.rawValue,
+                recoverable: true,
+                recommendedAction: "Enable hold-to-talk in settings."
+            )
+            return
+        }
+
+        guard !isHoldToTalkActive else { return }
+        guard !isListening else { return }
+
+        isHoldToTalkActive = true
+        holdToTalkStartedAtMs = currentTimestampMs()
+        lastHoldToTalkDurationMs = nil
+
+        startDictation(triggerSource: triggerSource, targetAppBundleId: targetAppBundleId)
+        if !isListening {
+            isHoldToTalkActive = false
+            holdToTalkStartedAtMs = nil
+        }
+    }
+
+    public func endHoldToTalk(reason: DictationStopReason = .userRelease) {
+        guard isHoldToTalkActive else { return }
+
+        isHoldToTalkActive = false
+        if let startedAt = holdToTalkStartedAtMs {
+            lastHoldToTalkDurationMs = Int(max(0, currentTimestampMs() - startedAt))
+        }
+        holdToTalkStartedAtMs = nil
+
+        guard isListening else { return }
+        stopDictation(reason: reason)
+    }
+
     public func stopDictation(reason: DictationStopReason = .userRelease) {
         guard let sessionId = activeSessionId, isListening else {
             setError(
@@ -114,6 +161,14 @@ public final class AppContainer: ObservableObject {
                 recommendedAction: "Start dictation before stopping."
             )
             return
+        }
+
+        if isHoldToTalkActive {
+            isHoldToTalkActive = false
+            if let startedAt = holdToTalkStartedAtMs {
+                lastHoldToTalkDurationMs = Int(max(0, currentTimestampMs() - startedAt))
+            }
+            holdToTalkStartedAtMs = nil
         }
 
         appendCommand(
@@ -201,6 +256,8 @@ public final class AppContainer: ObservableObject {
         } else {
             isListening = false
             activeSessionId = nil
+            isHoldToTalkActive = false
+            holdToTalkStartedAtMs = nil
         }
 
         setError(
@@ -352,6 +409,35 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    public func setHoldToTalkEnabled(_ isEnabled: Bool) {
+        holdToTalkEnabled = isEnabled
+
+        var config = configStore.config
+        config.holdToTalkEnabled = isEnabled
+        configStore.config = config
+
+        if !isEnabled, isHoldToTalkActive {
+            endHoldToTalk(reason: .userCancel)
+        }
+
+        do {
+            try configStore.save()
+            appendConfigUpdateCommand(
+                patch: ConfigPatch(holdToTalkEnabled: isEnabled),
+                source: .settings
+            )
+            diagnosticsService.log(.info("config.update.holdToTalkEnabled:\(isEnabled)"))
+        } catch {
+            setError(
+                "Unable to save hold-to-talk settings.",
+                sessionId: nil,
+                code: FlowErrorCode.configSaveFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry after checking local storage permissions."
+            )
+        }
+    }
+
     @discardableResult
     public func retryLastRecoverableError() -> Bool {
         let targetError = currentErrorEvent ?? errorHistory.last
@@ -360,6 +446,9 @@ public final class AppContainer: ObservableObject {
         switch FlowErrorCode(rawValue: targetError.code) {
         case .permissionsMissing, .permissionRecoveryRequired:
             requestMissingPermissions()
+            return true
+        case .holdToTalkDisabled:
+            setHoldToTalkEnabled(true)
             return true
         case .permissionOpenSettingsFailed:
             if let kind = missingPermissions.first {

@@ -1,8 +1,8 @@
-import AppKit
 import AVFoundation
+import AppKit
+import ApplicationServices
 import Foundation
 import Speech
-import ApplicationServices
 
 public final class NativePermissionService: PermissionService {
     private final class AuthorizationBox: @unchecked Sendable {
@@ -44,17 +44,17 @@ public final class NativePermissionService: PermissionService {
         case .microphone:
             paneAnchors = [
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
-                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Microphone"
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Microphone",
             ]
         case .speechRecognition:
             paneAnchors = [
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition",
-                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_SpeechRecognition"
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_SpeechRecognition",
             ]
         case .accessibility:
             paneAnchors = [
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
-                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility"
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility",
             ]
         }
 
@@ -65,11 +65,13 @@ public final class NativePermissionService: PermissionService {
         }
 
         if let privacyURL = URL(string: "x-apple.systempreferences:com.apple.preference.security"),
-           NSWorkspace.shared.open(privacyURL) {
+            NSWorkspace.shared.open(privacyURL)
+        {
             return true
         }
 
-        return NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/System Settings.app"))
+        return NSWorkspace.shared.open(
+            URL(fileURLWithPath: "/System/Applications/System Settings.app"))
     }
 
     private func requestMicrophonePermission() -> PermissionAuthorizationStatus {
@@ -115,11 +117,14 @@ public final class NativePermissionService: PermissionService {
     }
 
     private func hasUsageDescription(key: String) -> Bool {
-        guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String else { return false }
+        guard let value = Bundle.main.object(forInfoDictionaryKey: key) as? String else {
+            return false
+        }
         return !value.isEmpty
     }
 
-    private func mapCaptureStatus(_ status: AVAuthorizationStatus) -> PermissionAuthorizationStatus {
+    private func mapCaptureStatus(_ status: AVAuthorizationStatus) -> PermissionAuthorizationStatus
+    {
         switch status {
         case .notDetermined:
             return .notDetermined
@@ -134,7 +139,9 @@ public final class NativePermissionService: PermissionService {
         }
     }
 
-    private func mapSpeechStatus(_ status: SFSpeechRecognizerAuthorizationStatus) -> PermissionAuthorizationStatus {
+    private func mapSpeechStatus(_ status: SFSpeechRecognizerAuthorizationStatus)
+        -> PermissionAuthorizationStatus
+    {
         switch status {
         case .notDetermined:
             return .notDetermined

@@ -12,6 +12,15 @@ public struct DictationPlaceholderView: View {
             Text("Dictation")
                 .font(.title3.bold())
 
+            Toggle(
+                "Enable Hold-to-Talk",
+                isOn: Binding(
+                    get: { container.holdToTalkEnabled },
+                    set: { container.setHoldToTalkEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Enable hold to talk dictation")
+
             StatusPill(title: statusTitle, tone: statusTone)
                 .accessibilityValue(statusDescription)
 
@@ -19,16 +28,24 @@ public struct DictationPlaceholderView: View {
                 .foregroundStyle(.secondary)
 
             HStack(spacing: 10) {
-                Button(container.isListening ? "Stop Dictation" : "Start Dictation") {
-                    if container.isListening {
-                        container.stopDictation()
+                HoldToTalkButton(
+                    isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
+                    isActive: container.isHoldToTalkActive,
+                    onPress: { container.beginHoldToTalk(triggerSource: .ui) },
+                    onRelease: { container.endHoldToTalk(reason: .userRelease) }
+                )
+                .frame(maxWidth: 220)
+
+                Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
+                    if container.isHoldToTalkActive {
+                        container.endHoldToTalk(reason: .userRelease)
                     } else {
-                        container.startDictation(triggerSource: .ui)
+                        container.beginHoldToTalk(triggerSource: .hotkey)
                     }
                 }
                 .keyboardShortcut(.space, modifiers: [.command, .shift])
-                .accessibilityLabel(container.isListening ? "Stop dictation session" : "Start dictation session")
-                .help("Command+Shift+Space")
+                .accessibilityLabel("Keyboard hold-to-talk trigger")
+                .help("Command+Shift+Space to start and release trigger in bootstrap mode.")
 
                 Button("Simulate Interruption") {
                     container.handleInterruption()
@@ -47,6 +64,13 @@ public struct DictationPlaceholderView: View {
                 Text("Active Session: \(sessionId.uuidString)")
                     .font(.caption2)
                     .textSelection(.enabled)
+            }
+
+            if let holdDuration = container.lastHoldToTalkDurationMs {
+                Text("Last hold duration: \(holdDuration) ms")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Last hold duration \(holdDuration) milliseconds")
             }
 
             if !container.lastTranscript.isEmpty {
@@ -98,8 +122,14 @@ public struct DictationPlaceholderView: View {
     private var statusDescription: String {
         switch container.sessionState {
         case .idle:
-            return "No active dictation session."
+            if !container.holdToTalkEnabled {
+                return "Hold-to-talk is disabled. Enable it to start press-and-hold dictation."
+            }
+            return "No active dictation session. Press and hold the trigger to dictate."
         case .listening(let sessionId):
+            if container.isHoldToTalkActive {
+                return "Hold trigger active for session \(sessionId.uuidString). Release to stop."
+            }
             return "Dictation is active for session \(sessionId.uuidString)."
         case .completed(let sessionId):
             return "Session \(sessionId.uuidString) ended successfully."
