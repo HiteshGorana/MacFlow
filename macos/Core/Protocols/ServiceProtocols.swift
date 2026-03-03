@@ -16,6 +16,12 @@ public protocol SpeechService: AnyObject {
     func stopDictation()
 }
 
+public protocol OnDeviceRecognitionConfigurableSpeechService: AnyObject {
+    var supportsOnDeviceRecognition: Bool { get }
+    var prefersOnDeviceRecognition: Bool { get }
+    func setPrefersOnDeviceRecognition(_ isPreferred: Bool)
+}
+
 public protocol PartialTranscriptionStreamingService: AnyObject {
     var partialTranscriptHandler: ((String, Double) -> Void)? { get set }
 }

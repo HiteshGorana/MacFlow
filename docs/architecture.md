@@ -40,6 +40,7 @@ SwiftUI App (macos/App)
 ## 5. Core Services
 - `DictationSessionCoordinator`: owns session lifecycle; enforces single active session.
 - `SpeechRecognizerService`: wraps speech recognition and emits partial/final transcript states.
+  Applies on-device preference and reports fallback status when unavailable.
 - `AudioCaptureService`: manages `AVAudioEngine` taps and deterministic start/stop.
 - `InsertionService`: performs Accessibility insertion and fallback flow.
 - `PermissionService`: tracks microphone/speech/accessibility authorization states.

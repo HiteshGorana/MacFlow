@@ -5,6 +5,9 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var isListening = false
     @Published public private(set) var lastTranscript = ""
     @Published public private(set) var lastError: String?
+    @Published public private(set) var preferOnDeviceRecognition: Bool
+    @Published public private(set) var onDeviceRecognitionStatus: OnDeviceRecognitionStatus = .preferredAndAvailable
+    @Published public private(set) var onDeviceRecognitionMessage: String?
     @Published public private(set) var holdToTalkEnabled: Bool
     @Published public private(set) var partialTranscriptionEnabled: Bool
     @Published public private(set) var finalTranscriptCommitEnabled: Bool
@@ -60,6 +63,7 @@ public final class AppContainer: ObservableObject {
         self.diagnosticsService = diagnosticsService
         self.configStore = configStore
         self.timestampProvider = timestampProvider
+        self.preferOnDeviceRecognition = configStore.config.preferOnDeviceRecognition
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
         self.finalTranscriptCommitEnabled = configStore.config.finalTranscriptCommitEnabled
@@ -71,6 +75,7 @@ public final class AppContainer: ObservableObject {
         }
 
         refreshPermissionState()
+        applyOnDeviceRecognitionPreference()
         pruneExpiredTranscriptSnippets()
     }
 
@@ -98,6 +103,8 @@ public final class AppContainer: ObservableObject {
             }
             return
         }
+
+        applyOnDeviceRecognitionPreference()
 
         if configStore.config.enforceSingleSession, let currentSessionId = activeSessionId {
             setError(
@@ -604,6 +611,37 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    public func setPreferOnDeviceRecognition(_ isEnabled: Bool) {
+        preferOnDeviceRecognition = isEnabled
+
+        var config = configStore.config
+        config.preferOnDeviceRecognition = isEnabled
+        configStore.config = config
+
+        applyOnDeviceRecognitionPreference()
+
+        do {
+            try configStore.save()
+            appendConfigUpdateCommand(
+                patch: ConfigPatch(preferOnDeviceRecognition: isEnabled),
+                source: .settings
+            )
+            diagnosticsService.log(.info("config.update.preferOnDeviceRecognition:\(isEnabled)"))
+        } catch {
+            setError(
+                "Unable to save on-device recognition preference.",
+                sessionId: nil,
+                code: FlowErrorCode.configSaveFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry after checking local storage permissions."
+            )
+        }
+    }
+
+    public func refreshOnDeviceRecognitionStatus() {
+        applyOnDeviceRecognitionPreference()
+    }
+
     public func setFinalTranscriptCommitEnabled(_ isEnabled: Bool) {
         finalTranscriptCommitEnabled = isEnabled
 
@@ -764,6 +802,41 @@ public final class AppContainer: ObservableObject {
 
     private func recoveryMessage(for kind: PermissionKind) -> String {
         "\(kind.displayName) access is blocked. Open System Settings and grant access to continue dictation."
+    }
+
+    private func applyOnDeviceRecognitionPreference() {
+        guard let configurable = speechService as? OnDeviceRecognitionConfigurableSpeechService else {
+            if preferOnDeviceRecognition {
+                onDeviceRecognitionStatus = .preferredFallback
+                onDeviceRecognitionMessage =
+                    "On-device recognition preference is enabled, but capability is unavailable in the current speech service."
+                diagnosticsService.log(.error("on_device.preference.service_capability_unavailable"))
+            } else {
+                onDeviceRecognitionStatus = .disabled
+                onDeviceRecognitionMessage = "On-device recognition preference is disabled."
+                diagnosticsService.log(.info("on_device.preference.disabled"))
+            }
+            return
+        }
+
+        configurable.setPrefersOnDeviceRecognition(preferOnDeviceRecognition)
+        guard preferOnDeviceRecognition else {
+            onDeviceRecognitionStatus = .disabled
+            onDeviceRecognitionMessage = "On-device recognition preference is disabled."
+            diagnosticsService.log(.info("on_device.preference.disabled"))
+            return
+        }
+
+        if configurable.supportsOnDeviceRecognition {
+            onDeviceRecognitionStatus = .preferredAndAvailable
+            onDeviceRecognitionMessage = "On-device recognition is active."
+            diagnosticsService.log(.info("on_device.preference.available"))
+        } else {
+            onDeviceRecognitionStatus = .preferredFallback
+            onDeviceRecognitionMessage =
+                "On-device recognition is unavailable for this speech configuration. Using fallback recognition."
+            diagnosticsService.log(.error("on_device.preference.unavailable_fallback"))
+        }
     }
 
     private func currentSessionDurationMs() -> Int {

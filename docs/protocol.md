@@ -39,6 +39,7 @@ Applies runtime configuration changes.
 
 Fields:
 - `patch`: partial config object
+  - `patch.preferOnDeviceRecognition: Bool?`
   - `patch.finalTranscriptCommitEnabled: Bool?`
 - `source`: `settings | startup | migration`
 

@@ -25,6 +25,7 @@ On cancel/interruption paths, commit to history without forced insertion.
 ### 4. On-Device Recognition Preference
 Prefer on-device recognition whenever available.  
 Improves privacy and reduces network dependence.
+If unavailable, fall back safely and surface explicit status in settings.
 
 ### 5. Session Lifecycle Guardrails
 Single active session with explicit start/stop events.  
