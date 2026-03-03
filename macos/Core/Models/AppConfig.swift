@@ -4,6 +4,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var languageCode: String
     public var preferOnDeviceRecognition: Bool
     public var holdToTalkEnabled: Bool
+    public var partialTranscriptionEnabled: Bool
     public var enforceSingleSession: Bool
     public var didCompletePermissionOnboarding: Bool
 
@@ -11,12 +12,14 @@ public struct AppConfig: Codable, Equatable, Sendable {
         languageCode: String = "en-US",
         preferOnDeviceRecognition: Bool = true,
         holdToTalkEnabled: Bool = true,
+        partialTranscriptionEnabled: Bool = true,
         enforceSingleSession: Bool = true,
         didCompletePermissionOnboarding: Bool = false
     ) {
         self.languageCode = languageCode
         self.preferOnDeviceRecognition = preferOnDeviceRecognition
         self.holdToTalkEnabled = holdToTalkEnabled
+        self.partialTranscriptionEnabled = partialTranscriptionEnabled
         self.enforceSingleSession = enforceSingleSession
         self.didCompletePermissionOnboarding = didCompletePermissionOnboarding
     }

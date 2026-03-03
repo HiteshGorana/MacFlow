@@ -6,8 +6,13 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var lastTranscript = ""
     @Published public private(set) var lastError: String?
     @Published public private(set) var holdToTalkEnabled: Bool
+    @Published public private(set) var partialTranscriptionEnabled: Bool
     @Published public private(set) var isHoldToTalkActive = false
     @Published public private(set) var lastHoldToTalkDurationMs: Int?
+    @Published public private(set) var partialTranscript = ""
+    @Published public private(set) var partialTranscriptStability: Double?
+    @Published public private(set) var partialUpdateCount = 0
+    @Published public private(set) var firstPartialLatencyMs: Int?
     @Published public private(set) var sessionState: SessionLifecycleState = .idle
     @Published public private(set) var activeSessionId: UUID?
     @Published public private(set) var lastCompletedSessionId: UUID?
@@ -28,6 +33,7 @@ public final class AppContainer: ObservableObject {
     private let maxProtocolHistory = 50
     private let maxErrorHistory = 50
     private var holdToTalkStartedAtMs: Int64?
+    private var dictationStartedAtMs: Int64?
 
     public init(
         speechService: SpeechService = StubSpeechService(),
@@ -42,6 +48,14 @@ public final class AppContainer: ObservableObject {
         self.diagnosticsService = diagnosticsService
         self.configStore = configStore
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
+        self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
+
+        if let streamingService = speechService as? PartialTranscriptionStreamingService {
+            streamingService.partialTranscriptHandler = { [weak self] text, stability in
+                self?.handlePartialTranscript(text, stability: stability)
+            }
+        }
+
         refreshPermissionState()
     }
 
@@ -95,6 +109,8 @@ public final class AppContainer: ObservableObject {
             activeSessionId = sessionId
             isListening = true
             sessionState = .listening(sessionId: sessionId)
+            dictationStartedAtMs = currentTimestampMs()
+            clearPartialTranscriptState(resetLatency: true)
             lastError = nil
             currentErrorEvent = nil
             diagnosticsService.log(.info("dictation.start:\(sessionId.uuidString)"))
@@ -186,11 +202,42 @@ public final class AppContainer: ObservableObject {
         activeSessionId = nil
         lastCompletedSessionId = sessionId
         sessionState = .completed(sessionId: sessionId)
+        clearPartialTranscriptState(resetLatency: false)
+        dictationStartedAtMs = nil
         diagnosticsService.log(.info("dictation.stop:\(reason.rawValue):\(sessionId.uuidString)"))
+    }
+
+    public func handlePartialTranscript(_ text: String, stability: Double) {
+        guard partialTranscriptionEnabled else { return }
+        guard isListening, let sessionId = activeSessionId else { return }
+
+        let clampedStability = max(0.0, min(1.0, stability))
+        partialTranscript = text
+        partialTranscriptStability = clampedStability
+        partialUpdateCount += 1
+
+        if firstPartialLatencyMs == nil, let startedAt = dictationStartedAtMs {
+            firstPartialLatencyMs = Int(max(0, currentTimestampMs() - startedAt))
+        }
+
+        appendEvent(
+            .transcriptPartial(
+                TranscriptPartialEvent(
+                    sessionId: sessionId,
+                    timestampMs: currentTimestampMs(),
+                    text: text,
+                    stability: clampedStability
+                )
+            )
+        )
+        diagnosticsService.log(
+            .info("transcript.partial.stability=\(String(format: "%.2f", clampedStability))")
+        )
     }
 
     public func handleFinalTranscript(_ text: String, confidence: Double? = nil, durationMs: Int = 0) {
         lastTranscript = text
+        clearPartialTranscriptState(resetLatency: false)
         let sessionId = resolvedSessionIdForEvent()
 
         appendEvent(
@@ -258,6 +305,8 @@ public final class AppContainer: ObservableObject {
             activeSessionId = nil
             isHoldToTalkActive = false
             holdToTalkStartedAtMs = nil
+            clearPartialTranscriptState(resetLatency: false)
+            dictationStartedAtMs = nil
         }
 
         setError(
@@ -438,6 +487,34 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    public func setPartialTranscriptionEnabled(_ isEnabled: Bool) {
+        partialTranscriptionEnabled = isEnabled
+        if !isEnabled {
+            clearPartialTranscriptState(resetLatency: false)
+        }
+
+        var config = configStore.config
+        config.partialTranscriptionEnabled = isEnabled
+        configStore.config = config
+
+        do {
+            try configStore.save()
+            appendConfigUpdateCommand(
+                patch: ConfigPatch(partialTranscriptionEnabled: isEnabled),
+                source: .settings
+            )
+            diagnosticsService.log(.info("config.update.partialTranscriptionEnabled:\(isEnabled)"))
+        } catch {
+            setError(
+                "Unable to save partial transcription settings.",
+                sessionId: nil,
+                code: FlowErrorCode.configSaveFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry after checking local storage permissions."
+            )
+        }
+    }
+
     @discardableResult
     public func retryLastRecoverableError() -> Bool {
         let targetError = currentErrorEvent ?? errorHistory.last
@@ -573,6 +650,15 @@ public final class AppContainer: ObservableObject {
 
     private func recoveryMessage(for kind: PermissionKind) -> String {
         "\(kind.displayName) access is blocked. Open System Settings and grant access to continue dictation."
+    }
+
+    private func clearPartialTranscriptState(resetLatency: Bool) {
+        partialTranscript = ""
+        partialTranscriptStability = nil
+        partialUpdateCount = 0
+        if resetLatency {
+            firstPartialLatencyMs = nil
+        }
     }
 
     private func appendCommand(_ command: FlowCommand) {

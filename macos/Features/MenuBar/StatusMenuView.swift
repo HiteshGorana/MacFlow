@@ -37,9 +37,11 @@ public struct StatusMenuView: View {
             .font(.caption)
 
             if !container.missingPermissions.isEmpty {
-                Text("Permissions required: \(container.missingPermissions.map(\.displayName).joined(separator: ", "))")
-                    .font(.caption2)
-                    .foregroundStyle(.orange)
+                Text(
+                    "Permissions required: \(container.missingPermissions.map(\.displayName).joined(separator: ", "))"
+                )
+                .font(.caption2)
+                .foregroundStyle(.orange)
 
                 if let blocked = container.missingPermissions.first {
                     Button("Open \(blocked.displayName) Settings") {
@@ -51,6 +53,21 @@ public struct StatusMenuView: View {
 
             Button("Insert Sample Text") {
                 container.handleFinalTranscript("Flow bootstrap transcript sample.")
+            }
+
+            if container.partialTranscriptionEnabled && container.isListening {
+                if !container.partialTranscript.isEmpty {
+                    Text(container.partialTranscript)
+                        .font(.caption2)
+                        .lineLimit(2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Live partial transcript")
+                } else {
+                    Text("Listening for partial transcript...")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Listening for partial transcript")
+                }
             }
 
             if !container.lastTranscript.isEmpty {

@@ -13,8 +13,8 @@ public enum PermissionOnboardingState: Sendable, Equatable {
     case recoveryRequired(kind: PermissionKind)
 }
 
-public extension PermissionKind {
-    var displayName: String {
+extension PermissionKind {
+    public var displayName: String {
         switch self {
         case .microphone:
             return "Microphone"

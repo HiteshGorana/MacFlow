@@ -22,11 +22,12 @@ extension FlowBootstrapError: LocalizedError {
     }
 }
 
-public final class StubSpeechService: SpeechService {
+public final class StubSpeechService: SpeechService, PartialTranscriptionStreamingService {
     private var isActive = false
     private let startShouldFail: Bool
     public private(set) var startCount = 0
     public private(set) var stopCount = 0
+    public var partialTranscriptHandler: ((String, Double) -> Void)?
 
     public init(startShouldFail: Bool = false) {
         self.startShouldFail = startShouldFail
@@ -43,6 +44,11 @@ public final class StubSpeechService: SpeechService {
         guard isActive else { return }
         isActive = false
         stopCount += 1
+    }
+
+    public func simulatePartialTranscript(text: String, stability: Double) {
+        guard isActive else { return }
+        partialTranscriptHandler?(text, stability)
     }
 }
 

@@ -1,6 +1,6 @@
 import FlowCore
-import SwiftUI
 import FlowUI
+import SwiftUI
 
 public struct DictationPlaceholderView: View {
     @EnvironmentObject private var container: AppContainer
@@ -20,6 +20,15 @@ public struct DictationPlaceholderView: View {
                 )
             )
             .accessibilityLabel("Enable hold to talk dictation")
+
+            Toggle(
+                "Enable Real-Time Partial Transcription",
+                isOn: Binding(
+                    get: { container.partialTranscriptionEnabled },
+                    set: { container.setPartialTranscriptionEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Enable real-time partial transcription")
 
             StatusPill(title: statusTitle, tone: statusTone)
                 .accessibilityValue(statusDescription)
@@ -52,6 +61,17 @@ public struct DictationPlaceholderView: View {
                 }
                 .accessibilityLabel("Simulate dictation interruption")
 
+                if container.isListening && container.partialTranscriptionEnabled {
+                    Button("Simulate Partial") {
+                        let seed = Int.random(in: 100...999)
+                        container.handlePartialTranscript(
+                            "Simulated live partial chunk \(seed)",
+                            stability: 0.82
+                        )
+                    }
+                    .accessibilityLabel("Simulate partial transcript update")
+                }
+
                 if container.lastError != nil {
                     Button("Clear Error") {
                         container.clearError()
@@ -71,6 +91,39 @@ public struct DictationPlaceholderView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Last hold duration \(holdDuration) milliseconds")
+            }
+
+            if container.partialTranscriptionEnabled {
+                if container.isListening && !container.partialTranscript.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Live Partial")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                        Text(container.partialTranscript)
+                            .font(.caption)
+                            .lineLimit(2)
+                            .textSelection(.enabled)
+                            .accessibilityLabel("Live partial transcript")
+                        if let stability = container.partialTranscriptStability {
+                            Text("Stability: \(Int(stability * 100))%")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel(
+                                    "Partial transcript stability \(Int(stability * 100)) percent")
+                        }
+                    }
+                    .padding(8)
+                    .background(.gray.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                } else if container.isListening {
+                    Text("Listening for partial transcript...")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Listening for partial transcript")
+                }
+            } else {
+                Text("Real-time partial transcription is disabled.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             if !container.lastTranscript.isEmpty {

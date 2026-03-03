@@ -81,11 +81,13 @@ public struct PermissionsPlaceholderView: View {
     private var onboardingDescription: String {
         switch container.permissionOnboardingState {
         case .onboarding:
-            return "Grant microphone, speech recognition, and accessibility access to use dictation."
+            return
+                "Grant microphone, speech recognition, and accessibility access to use dictation."
         case .ready:
             return "All required permissions are granted."
         case .recoveryRequired(let kind):
-            return "\(kind.displayName) permission needs recovery. Open System Settings and grant access."
+            return
+                "\(kind.displayName) permission needs recovery. Open System Settings and grant access."
         }
     }
 }

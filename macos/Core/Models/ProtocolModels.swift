@@ -31,6 +31,7 @@ public struct ConfigPatch: Sendable, Equatable {
     public var languageCode: String?
     public var preferOnDeviceRecognition: Bool?
     public var holdToTalkEnabled: Bool?
+    public var partialTranscriptionEnabled: Bool?
     public var enforceSingleSession: Bool?
     public var didCompletePermissionOnboarding: Bool?
 
@@ -38,12 +39,14 @@ public struct ConfigPatch: Sendable, Equatable {
         languageCode: String? = nil,
         preferOnDeviceRecognition: Bool? = nil,
         holdToTalkEnabled: Bool? = nil,
+        partialTranscriptionEnabled: Bool? = nil,
         enforceSingleSession: Bool? = nil,
         didCompletePermissionOnboarding: Bool? = nil
     ) {
         self.languageCode = languageCode
         self.preferOnDeviceRecognition = preferOnDeviceRecognition
         self.holdToTalkEnabled = holdToTalkEnabled
+        self.partialTranscriptionEnabled = partialTranscriptionEnabled
         self.enforceSingleSession = enforceSingleSession
         self.didCompletePermissionOnboarding = didCompletePermissionOnboarding
     }
@@ -137,6 +140,28 @@ public struct TranscriptFinalEvent: Sendable, Equatable {
     }
 }
 
+public struct TranscriptPartialEvent: Sendable, Equatable {
+    public var sessionId: UUID
+    public var timestampMs: Int64
+    public var version: String
+    public var text: String
+    public var stability: Double
+
+    public init(
+        sessionId: UUID,
+        timestampMs: Int64,
+        version: String = ProtocolVersion.current,
+        text: String,
+        stability: Double
+    ) {
+        self.sessionId = sessionId
+        self.timestampMs = timestampMs
+        self.version = version
+        self.text = text
+        self.stability = stability
+    }
+}
+
 public struct InsertionResultEvent: Sendable, Equatable {
     public var sessionId: UUID
     public var timestampMs: Int64
@@ -200,6 +225,7 @@ public enum FlowCommand: Sendable, Equatable {
 }
 
 public enum FlowEvent: Sendable, Equatable {
+    case transcriptPartial(TranscriptPartialEvent)
     case transcriptFinal(TranscriptFinalEvent)
     case insertionResult(InsertionResultEvent)
     case error(ErrorEvent)

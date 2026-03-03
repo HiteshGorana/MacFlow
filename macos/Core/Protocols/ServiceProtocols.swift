@@ -16,6 +16,10 @@ public protocol SpeechService: AnyObject {
     func stopDictation()
 }
 
+public protocol PartialTranscriptionStreamingService: AnyObject {
+    var partialTranscriptHandler: ((String, Double) -> Void)? { get set }
+}
+
 public protocol InsertionService: AnyObject {
     func insert(text: String) throws
 }
