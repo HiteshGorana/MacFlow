@@ -48,6 +48,11 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var missingPermissions: [PermissionKind] = []
     @Published public private(set) var permissionOnboardingState: PermissionOnboardingState = .onboarding
     @Published public private(set) var permissionRecoveryMessage: String?
+    @Published public private(set) var diagnosticsOperationState: DiagnosticsOperationState = .idle
+    @Published public private(set) var diagnosticsStatusMessage: String?
+    @Published public private(set) var diagnosticsRecords: [DiagnosticsRecord] = []
+    @Published public private(set) var diagnosticsLogFilePath: String?
+    @Published public private(set) var diagnosticsLastExportPath: String?
 
     public let speechService: SpeechService
     public let insertionService: InsertionService
@@ -106,6 +111,7 @@ public final class AppContainer: ObservableObject {
         applySpeechLanguagePreference()
         applyOnDeviceRecognitionPreference()
         pruneExpiredTranscriptSnippets()
+        refreshDiagnosticsSnapshotInternal(reportFailure: false, successMessage: nil)
     }
 
     public func startDictation(
@@ -724,6 +730,66 @@ public final class AppContainer: ObservableObject {
         applyOnDeviceRecognitionPreference()
     }
 
+    public func refreshDiagnosticsSnapshot() {
+        refreshDiagnosticsSnapshotInternal(
+            reportFailure: true,
+            successMessage: "Diagnostics refreshed."
+        )
+    }
+
+    public func exportDiagnostics() {
+        diagnosticsOperationState = .active
+        diagnosticsStatusMessage = "Exporting diagnostics..."
+
+        do {
+            let exportURL = try diagnosticsService.exportRecords()
+            diagnosticsLastExportPath = exportURL.path
+            refreshDiagnosticsSnapshotInternal(
+                reportFailure: false,
+                successMessage: "Diagnostics exported to \(exportURL.path)."
+            )
+            if currentErrorEvent?.code == FlowErrorCode.diagnosticsOperationFailed.rawValue {
+                clearError()
+            }
+        } catch {
+            diagnosticsOperationState = .failed
+            diagnosticsStatusMessage = "Unable to export diagnostics."
+            setError(
+                "Unable to export diagnostics.",
+                sessionId: nil,
+                code: FlowErrorCode.diagnosticsOperationFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry export from Diagnostics settings."
+            )
+        }
+    }
+
+    public func clearDiagnostics() {
+        diagnosticsOperationState = .active
+        diagnosticsStatusMessage = "Clearing diagnostics..."
+
+        do {
+            try diagnosticsService.clearRecords()
+            diagnosticsRecords = []
+            diagnosticsLogFilePath = diagnosticsService.logFileURL()?.path
+            diagnosticsOperationState = .success
+            diagnosticsStatusMessage = "Local diagnostics cleared."
+            if currentErrorEvent?.code == FlowErrorCode.diagnosticsOperationFailed.rawValue {
+                clearError()
+            }
+        } catch {
+            diagnosticsOperationState = .failed
+            diagnosticsStatusMessage = "Unable to clear diagnostics."
+            setError(
+                "Unable to clear diagnostics.",
+                sessionId: nil,
+                code: FlowErrorCode.diagnosticsOperationFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry clear from Diagnostics settings."
+            )
+        }
+    }
+
     public func setFinalTranscriptCommitEnabled(_ isEnabled: Bool) {
         finalTranscriptCommitEnabled = isEnabled
 
@@ -777,6 +843,9 @@ public final class AppContainer: ObservableObject {
         case .configSaveFailed:
             refreshPermissionState()
             dismissCurrentError()
+            return true
+        case .diagnosticsOperationFailed:
+            refreshDiagnosticsSnapshot()
             return true
         case .none:
             dismissCurrentError()
@@ -922,6 +991,33 @@ public final class AppContainer: ObservableObject {
 
     private func recoveryMessage(for kind: PermissionKind) -> String {
         "\(kind.displayName) access is blocked. Open System Settings and grant access to continue dictation."
+    }
+
+    private func refreshDiagnosticsSnapshotInternal(reportFailure: Bool, successMessage: String?) {
+        diagnosticsOperationState = .active
+        diagnosticsStatusMessage = "Refreshing diagnostics..."
+
+        do {
+            _ = try diagnosticsService.pruneExpiredRecords()
+            diagnosticsRecords = diagnosticsService.recentRecords(limit: 25)
+            diagnosticsLogFilePath = diagnosticsService.logFileURL()?.path
+            diagnosticsOperationState = successMessage == nil ? .idle : .success
+            diagnosticsStatusMessage = successMessage
+            if currentErrorEvent?.code == FlowErrorCode.diagnosticsOperationFailed.rawValue {
+                clearError()
+            }
+        } catch {
+            diagnosticsOperationState = .failed
+            diagnosticsStatusMessage = "Unable to refresh diagnostics."
+            guard reportFailure else { return }
+            setError(
+                "Unable to refresh diagnostics.",
+                sessionId: nil,
+                code: FlowErrorCode.diagnosticsOperationFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry refresh from Diagnostics settings."
+            )
+        }
     }
 
     private func applySpeechLanguagePreference() {

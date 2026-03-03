@@ -50,6 +50,7 @@ SwiftUI App (macos/App)
   File-backed store path: `~/Library/Application Support/Flow/state/config.json`.
   Settings updates surface UI persistence states (`saving`, `saved`, `failed`) and apply at runtime when supported.
 - `DiagnosticsService`: local-only performance and failure logging.
+  Supports local refresh, export, clear, and 7-day retention pruning.
 
 ## 6. Internal Contract
 Message names and payload shapes are defined in [protocol.md](/Users/hiteshgorana/Documents/side-projects/flow/docs/protocol.md).  

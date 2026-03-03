@@ -54,6 +54,13 @@ public protocol PermissionService: AnyObject {
 
 public protocol DiagnosticsService: AnyObject {
     func log(_ event: DiagnosticsEvent)
+    func recentRecords(limit: Int) -> [DiagnosticsRecord]
+    func logFileURL() -> URL?
+    @discardableResult
+    func exportRecords() throws -> URL
+    func clearRecords() throws
+    @discardableResult
+    func pruneExpiredRecords() throws -> Int
 }
 
 public protocol ConfigStore: AnyObject {

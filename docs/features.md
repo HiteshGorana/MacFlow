@@ -57,6 +57,7 @@ Settings apply without restart where possible and show save-state feedback (`sav
 ### 11. Local Diagnostics
 Keep diagnostics local by default.  
 No remote telemetry required in v1.
+Support in-app refresh/export/clear controls with explicit operation status.
 
 ### 12. Privacy and Retention Baseline
 Do not store raw audio by default.  

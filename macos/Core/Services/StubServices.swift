@@ -185,11 +185,200 @@ public final class StubPermissionService: PermissionService {
 
 public final class LocalDiagnosticsService: DiagnosticsService {
     public private(set) var events: [DiagnosticsEvent] = []
+    public private(set) var records: [DiagnosticsRecord] = []
 
-    public init() {}
+    private let fileURL: URL
+    private let exportDirectoryURL: URL
+    private let retentionDays: Int
+    private let fileManager: FileManager
+    private let dateProvider: () -> Date
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
+    private let maxInMemoryRecords = 2_000
+
+    public init(
+        fileURL: URL = LocalDiagnosticsService.defaultLogFileURL(),
+        exportDirectoryURL: URL = LocalDiagnosticsService.defaultExportDirectoryURL(),
+        retentionDays: Int = 7,
+        fileManager: FileManager = .default,
+        dateProvider: @escaping () -> Date = Date.init
+    ) {
+        self.fileURL = fileURL
+        self.exportDirectoryURL = exportDirectoryURL
+        self.retentionDays = max(1, retentionDays)
+        self.fileManager = fileManager
+        self.dateProvider = dateProvider
+        self.records = Self.loadRecords(from: fileURL, fileManager: fileManager, decoder: decoder)
+        self.events = records.map(Self.event(from:))
+
+        do {
+            try ensureParentDirectories()
+            _ = try pruneExpiredRecords()
+        } catch {
+            // Best-effort bootstrap; diagnostics must never block app startup.
+        }
+    }
 
     public func log(_ event: DiagnosticsEvent) {
         events.append(event)
+        let record = Self.record(from: event, timestampMs: nowTimestampMs())
+        records.append(record)
+        if records.count > maxInMemoryRecords {
+            records.removeFirst(records.count - maxInMemoryRecords)
+        }
+
+        do {
+            try ensureParentDirectories()
+            try append(record: record)
+        } catch {
+            // Best-effort write; caller flow should not fail because diagnostics IO failed.
+        }
+    }
+
+    public func recentRecords(limit: Int) -> [DiagnosticsRecord] {
+        guard limit > 0 else { return [] }
+        if records.count <= limit {
+            return records
+        }
+        return Array(records.suffix(limit))
+    }
+
+    public func logFileURL() -> URL? {
+        fileURL
+    }
+
+    @discardableResult
+    public func exportRecords() throws -> URL {
+        try ensureParentDirectories()
+        let fileName = "flow-diagnostics-\(timestampFileComponent()).log"
+        let destinationURL = exportDirectoryURL.appendingPathComponent(fileName)
+
+        let payload = serializedRecords(records)
+        try payload.write(to: destinationURL, options: .atomic)
+        return destinationURL
+    }
+
+    public func clearRecords() throws {
+        events.removeAll()
+        records.removeAll()
+        if fileManager.fileExists(atPath: fileURL.path) {
+            try fileManager.removeItem(at: fileURL)
+        }
+    }
+
+    @discardableResult
+    public func pruneExpiredRecords() throws -> Int {
+        let cutoffMs = expirationCutoffTimestampMs()
+        let beforeCount = records.count
+        records.removeAll { $0.timestampMs < cutoffMs }
+        let removedCount = beforeCount - records.count
+
+        if removedCount > 0 || !fileManager.fileExists(atPath: fileURL.path) {
+            let payload = serializedRecords(records)
+            try payload.write(to: fileURL, options: .atomic)
+        }
+
+        events = records.map(Self.event(from:))
+        return removedCount
+    }
+
+    public static func defaultLogFileURL() -> URL {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return appSupport
+            .appendingPathComponent("Flow")
+            .appendingPathComponent("diagnostics")
+            .appendingPathComponent("events.log")
+    }
+
+    public static func defaultExportDirectoryURL() -> URL {
+        defaultLogFileURL().deletingLastPathComponent().appendingPathComponent("exports")
+    }
+
+    private func ensureParentDirectories() throws {
+        let logDirectory = fileURL.deletingLastPathComponent()
+        try fileManager.createDirectory(at: logDirectory, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: exportDirectoryURL, withIntermediateDirectories: true)
+    }
+
+    private func append(record: DiagnosticsRecord) throws {
+        let line = try serializedLine(record)
+        if !fileManager.fileExists(atPath: fileURL.path) {
+            try line.write(to: fileURL, options: .atomic)
+            return
+        }
+
+        let handle = try FileHandle(forWritingTo: fileURL)
+        defer {
+            try? handle.close()
+        }
+        try handle.seekToEnd()
+        try handle.write(contentsOf: line)
+    }
+
+    private func serializedLine(_ record: DiagnosticsRecord) throws -> Data {
+        var data = try encoder.encode(record)
+        data.append(0x0A)
+        return data
+    }
+
+    private func serializedRecords(_ records: [DiagnosticsRecord]) -> Data {
+        let chunks: [Data] = records.compactMap { record in
+            try? serializedLine(record)
+        }
+        return chunks.reduce(into: Data()) { partialResult, chunk in
+            partialResult.append(chunk)
+        }
+    }
+
+    private func nowTimestampMs() -> Int64 {
+        Int64(dateProvider().timeIntervalSince1970 * 1000)
+    }
+
+    private func expirationCutoffTimestampMs() -> Int64 {
+        let retentionSeconds = TimeInterval(retentionDays) * 24 * 60 * 60
+        let cutoff = dateProvider().addingTimeInterval(-retentionSeconds)
+        return Int64(cutoff.timeIntervalSince1970 * 1000)
+    }
+
+    private func timestampFileComponent() -> String {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let formatted = formatter.string(from: dateProvider())
+        return formatted.replacingOccurrences(of: ":", with: "-")
+    }
+
+    private static func record(from event: DiagnosticsEvent, timestampMs: Int64) -> DiagnosticsRecord {
+        switch event {
+        case .info(let message):
+            return DiagnosticsRecord(timestampMs: timestampMs, level: .info, message: message)
+        case .error(let message):
+            return DiagnosticsRecord(timestampMs: timestampMs, level: .error, message: message)
+        }
+    }
+
+    private static func event(from record: DiagnosticsRecord) -> DiagnosticsEvent {
+        switch record.level {
+        case .info:
+            return .info(record.message)
+        case .error:
+            return .error(record.message)
+        }
+    }
+
+    private static func loadRecords(
+        from fileURL: URL,
+        fileManager: FileManager,
+        decoder: JSONDecoder
+    ) -> [DiagnosticsRecord] {
+        guard fileManager.fileExists(atPath: fileURL.path) else { return [] }
+        guard let data = try? Data(contentsOf: fileURL) else { return [] }
+        guard let text = String(data: data, encoding: .utf8) else { return [] }
+
+        return text.split(whereSeparator: \.isNewline).compactMap { line in
+            guard let lineData = String(line).data(using: .utf8) else { return nil }
+            return try? decoder.decode(DiagnosticsRecord.self, from: lineData)
+        }
     }
 }
 

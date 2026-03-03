@@ -203,18 +203,86 @@ private struct DiagnosticsPlaceholderView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Diagnostics")
                 .font(.title3.bold())
-            Text("Local diagnostics are enabled in bootstrap mode.")
+            Text("Local diagnostics stay on this Mac and are retained for 7 days by default.")
                 .foregroundStyle(.secondary)
 
-            if let activeError = container.currentErrorEvent {
-                Text("Active Error: \(activeError.code)")
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .accessibilityLabel("Active diagnostic error code \(activeError.code)")
-            } else {
-                Text("Active Error: none")
+            StatusPill(title: diagnosticsStatusTitle, tone: diagnosticsStatusTone)
+                .accessibilityValue(diagnosticsStatusMessage)
+
+            Text(diagnosticsStatusMessage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Diagnostics status message")
+
+            HStack(spacing: 10) {
+                Button("Refresh") {
+                    container.refreshDiagnosticsSnapshot()
+                }
+                .accessibilityLabel("Refresh local diagnostics")
+
+                Button("Export") {
+                    container.exportDiagnostics()
+                }
+                .accessibilityLabel("Export local diagnostics")
+
+                Button("Clear Logs") {
+                    container.clearDiagnostics()
+                }
+                .accessibilityLabel("Clear local diagnostics logs")
+            }
+
+            if let path = container.diagnosticsLogFilePath, !path.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Log File")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(path)
+                        .font(.caption2.monospaced())
+                        .textSelection(.enabled)
+                        .accessibilityLabel("Diagnostics log file path")
+                }
+            }
+
+            if let exportPath = container.diagnosticsLastExportPath, !exportPath.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Last Export")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                    Text(exportPath)
+                        .font(.caption2.monospaced())
+                        .textSelection(.enabled)
+                        .accessibilityLabel("Last diagnostics export file path")
+                }
+            }
+
+            if container.diagnosticsRecords.isEmpty {
+                Text("No local diagnostics events yet.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+            } else {
+                Text("Recent Entries")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(container.diagnosticsRecords.suffix(8).reversed())) { entry in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(entry.level.rawValue.uppercased()) • \(entry.message)")
+                                    .font(.caption2)
+                                    .foregroundStyle(entry.level == .error ? .red : .primary)
+                                    .accessibilityLabel("Diagnostics \(entry.level.rawValue) \(entry.message)")
+                                Text(formattedTimestamp(entry.timestampMs))
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(6)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                        }
+                    }
+                }
+                .frame(maxHeight: 180)
             }
 
             Text("Recent error count: \(container.errorHistory.count)")
@@ -223,5 +291,62 @@ private struct DiagnosticsPlaceholderView: View {
             Spacer()
         }
         .padding()
+        .onAppear {
+            container.refreshDiagnosticsSnapshot()
+        }
     }
+
+    private var diagnosticsStatusTitle: String {
+        switch container.diagnosticsOperationState {
+        case .idle:
+            return "Diagnostics Idle"
+        case .active:
+            return "Diagnostics Active"
+        case .success:
+            return "Diagnostics Ready"
+        case .failed:
+            return "Diagnostics Failed"
+        }
+    }
+
+    private var diagnosticsStatusTone: StatusPill.Tone {
+        switch container.diagnosticsOperationState {
+        case .idle:
+            return .neutral
+        case .active:
+            return .active
+        case .success:
+            return .success
+        case .failed:
+            return .error
+        }
+    }
+
+    private var diagnosticsStatusMessage: String {
+        if let message = container.diagnosticsStatusMessage, !message.isEmpty {
+            return message
+        }
+        switch container.diagnosticsOperationState {
+        case .idle:
+            return "Diagnostics are available."
+        case .active:
+            return "Running diagnostics operation..."
+        case .success:
+            return "Diagnostics operation completed."
+        case .failed:
+            return "Diagnostics operation failed."
+        }
+    }
+
+    private func formattedTimestamp(_ timestampMs: Int64) -> String {
+        let date = Date(timeIntervalSince1970: TimeInterval(timestampMs) / 1000)
+        return Self.timestampFormatter.string(from: date)
+    }
+
+    private static let timestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateStyle = .short
+        formatter.timeStyle = .medium
+        return formatter
+    }()
 }

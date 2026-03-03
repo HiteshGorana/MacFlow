@@ -11,4 +11,5 @@ public enum FlowErrorCode: String, CaseIterable, Sendable {
     case sessionInterruption = "session_interruption"
     case insertionFailed = "insertion_failed"
     case configSaveFailed = "config_save_failed"
+    case diagnosticsOperationFailed = "diagnostics_operation_failed"
 }
