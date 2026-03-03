@@ -4,20 +4,45 @@ public enum FlowBootstrapError: Error, Equatable {
     case alreadyListening
     case notListening
     case insertionUnavailable
+    case startUnavailable
+}
+
+extension FlowBootstrapError: LocalizedError {
+    public var errorDescription: String? {
+        switch self {
+        case .alreadyListening:
+            return "Dictation session is already active."
+        case .notListening:
+            return "No active dictation session."
+        case .insertionUnavailable:
+            return "Insertion is currently unavailable."
+        case .startUnavailable:
+            return "Speech service is unavailable."
+        }
+    }
 }
 
 public final class StubSpeechService: SpeechService {
     private var isActive = false
+    private let startShouldFail: Bool
+    public private(set) var startCount = 0
+    public private(set) var stopCount = 0
 
-    public init() {}
+    public init(startShouldFail: Bool = false) {
+        self.startShouldFail = startShouldFail
+    }
 
     public func startDictation() throws {
         guard !isActive else { throw FlowBootstrapError.alreadyListening }
+        guard !startShouldFail else { throw FlowBootstrapError.startUnavailable }
         isActive = true
+        startCount += 1
     }
 
     public func stopDictation() {
+        guard isActive else { return }
         isActive = false
+        stopCount += 1
     }
 }
 

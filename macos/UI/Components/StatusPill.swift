@@ -4,6 +4,7 @@ public struct StatusPill: View {
     public enum Tone {
         case neutral
         case active
+        case success
         case error
     }
 
@@ -32,6 +33,8 @@ public struct StatusPill: View {
             return .gray
         case .active:
             return .green
+        case .success:
+            return .blue
         case .error:
             return .red
         }

@@ -1,0 +1,162 @@
+import Foundation
+
+public enum ProtocolVersion {
+    public static let current = "1.0"
+}
+
+public enum DictationTriggerSource: String, Codable, Sendable {
+    case hotkey
+    case ui
+}
+
+public enum DictationStopReason: String, Codable, Sendable {
+    case userRelease
+    case userCancel
+    case interruption
+    case error
+}
+
+public enum InsertionMethod: String, Codable, Sendable {
+    case accessibility
+    case fallback
+}
+
+public struct DictationStartCommand: Sendable, Equatable {
+    public var sessionId: UUID
+    public var timestampMs: Int64
+    public var version: String
+    public var triggerSource: DictationTriggerSource
+    public var targetAppBundleId: String?
+
+    public init(
+        sessionId: UUID,
+        timestampMs: Int64,
+        version: String = ProtocolVersion.current,
+        triggerSource: DictationTriggerSource,
+        targetAppBundleId: String? = nil
+    ) {
+        self.sessionId = sessionId
+        self.timestampMs = timestampMs
+        self.version = version
+        self.triggerSource = triggerSource
+        self.targetAppBundleId = targetAppBundleId
+    }
+}
+
+public struct DictationStopCommand: Sendable, Equatable {
+    public var sessionId: UUID
+    public var timestampMs: Int64
+    public var version: String
+    public var reason: DictationStopReason
+
+    public init(
+        sessionId: UUID,
+        timestampMs: Int64,
+        version: String = ProtocolVersion.current,
+        reason: DictationStopReason
+    ) {
+        self.sessionId = sessionId
+        self.timestampMs = timestampMs
+        self.version = version
+        self.reason = reason
+    }
+}
+
+public struct TranscriptFinalEvent: Sendable, Equatable {
+    public var sessionId: UUID
+    public var timestampMs: Int64
+    public var version: String
+    public var text: String
+    public var confidence: Double?
+    public var durationMs: Int
+
+    public init(
+        sessionId: UUID,
+        timestampMs: Int64,
+        version: String = ProtocolVersion.current,
+        text: String,
+        confidence: Double? = nil,
+        durationMs: Int = 0
+    ) {
+        self.sessionId = sessionId
+        self.timestampMs = timestampMs
+        self.version = version
+        self.text = text
+        self.confidence = confidence
+        self.durationMs = durationMs
+    }
+}
+
+public struct InsertionResultEvent: Sendable, Equatable {
+    public var sessionId: UUID
+    public var timestampMs: Int64
+    public var version: String
+    public var success: Bool
+    public var method: InsertionMethod
+    public var targetAppBundleId: String?
+    public var errorCode: String?
+
+    public init(
+        sessionId: UUID,
+        timestampMs: Int64,
+        version: String = ProtocolVersion.current,
+        success: Bool,
+        method: InsertionMethod = .accessibility,
+        targetAppBundleId: String? = nil,
+        errorCode: String? = nil
+    ) {
+        self.sessionId = sessionId
+        self.timestampMs = timestampMs
+        self.version = version
+        self.success = success
+        self.method = method
+        self.targetAppBundleId = targetAppBundleId
+        self.errorCode = errorCode
+    }
+}
+
+public struct ErrorEvent: Sendable, Equatable {
+    public var sessionId: UUID?
+    public var timestampMs: Int64
+    public var version: String
+    public var code: String
+    public var message: String
+    public var recoverable: Bool
+    public var recommendedAction: String?
+
+    public init(
+        sessionId: UUID?,
+        timestampMs: Int64,
+        version: String = ProtocolVersion.current,
+        code: String,
+        message: String,
+        recoverable: Bool,
+        recommendedAction: String? = nil
+    ) {
+        self.sessionId = sessionId
+        self.timestampMs = timestampMs
+        self.version = version
+        self.code = code
+        self.message = message
+        self.recoverable = recoverable
+        self.recommendedAction = recommendedAction
+    }
+}
+
+public enum FlowCommand: Sendable, Equatable {
+    case dictationStart(DictationStartCommand)
+    case dictationStop(DictationStopCommand)
+}
+
+public enum FlowEvent: Sendable, Equatable {
+    case transcriptFinal(TranscriptFinalEvent)
+    case insertionResult(InsertionResultEvent)
+    case error(ErrorEvent)
+}
+
+public enum SessionLifecycleState: Sendable, Equatable {
+    case idle
+    case listening(sessionId: UUID)
+    case completed(sessionId: UUID)
+    case failed(sessionId: UUID?)
+}
