@@ -5,6 +5,9 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var isListening = false
     @Published public private(set) var lastTranscript = ""
     @Published public private(set) var lastError: String?
+    @Published public private(set) var appearanceMode: AppearanceMode
+    @Published public private(set) var launchAtLoginEnabled: Bool
+    @Published public private(set) var developerModeEnabled: Bool
     @Published public private(set) var languageCode: String
     @Published public private(set) var settingsPersistenceState: SettingsPersistenceState = .idle
     @Published public private(set) var settingsPersistenceMessage: String?
@@ -159,6 +162,9 @@ public final class AppContainer: ObservableObject {
         self.configStore = configStore
         self.autoFallbackOnInsertionFailure = autoFallbackOnInsertionFailure
         self.timestampProvider = timestampProvider
+        self.appearanceMode = configStore.config.appearanceMode
+        self.launchAtLoginEnabled = configStore.config.launchAtLoginEnabled
+        self.developerModeEnabled = configStore.config.developerModeEnabled
         self.languageCode = configStore.config.languageCode
         self.preferOnDeviceRecognition = configStore.config.preferOnDeviceRecognition
         self.performanceProfile = configStore.config.performanceProfile
@@ -1030,6 +1036,57 @@ public final class AppContainer: ObservableObject {
             code: "permission_open_settings_failed",
             recoverable: true,
             recommendedAction: "Open System Settings manually and grant access."
+        )
+    }
+
+    public func setAppearanceMode(_ mode: AppearanceMode) {
+        guard appearanceMode != mode else { return }
+        appearanceMode = mode
+
+        var config = configStore.config
+        config.appearanceMode = mode
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(appearanceMode: mode),
+            savingMessage: "Saving appearance preference...",
+            successMessage: "Appearance preference saved.",
+            failureMessage: "Unable to save appearance preference.",
+            diagnosticsKey: "config.update.appearanceMode:\(mode.rawValue)"
+        )
+    }
+
+    public func setLaunchAtLoginEnabled(_ isEnabled: Bool) {
+        guard launchAtLoginEnabled != isEnabled else { return }
+        launchAtLoginEnabled = isEnabled
+
+        var config = configStore.config
+        config.launchAtLoginEnabled = isEnabled
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(launchAtLoginEnabled: isEnabled),
+            savingMessage: "Saving launch-at-login setting...",
+            successMessage: "Launch-at-login setting saved.",
+            failureMessage: "Unable to save launch-at-login setting.",
+            diagnosticsKey: "config.update.launchAtLoginEnabled:\(isEnabled)"
+        )
+    }
+
+    public func setDeveloperModeEnabled(_ isEnabled: Bool) {
+        guard developerModeEnabled != isEnabled else { return }
+        developerModeEnabled = isEnabled
+
+        var config = configStore.config
+        config.developerModeEnabled = isEnabled
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(developerModeEnabled: isEnabled),
+            savingMessage: "Saving developer mode...",
+            successMessage: "Developer mode setting saved.",
+            failureMessage: "Unable to save developer mode setting.",
+            diagnosticsKey: "config.update.developerModeEnabled:\(isEnabled)"
         )
     }
 

@@ -55,16 +55,18 @@ public struct PermissionsPlaceholderView: View {
                 }
             }
 
-            GroupBox("Recovery & Errors") {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let recoveryMessage = container.permissionRecoveryMessage {
-                        Text(recoveryMessage)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
-                            .accessibilityLabel("Permission recovery guidance")
-                    }
+            if container.developerModeEnabled {
+                GroupBox("Recovery & Errors") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        if let recoveryMessage = container.permissionRecoveryMessage {
+                            Text(recoveryMessage)
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .accessibilityLabel("Permission recovery guidance")
+                        }
 
-                    ErrorPipelinePanel(container: container)
+                        ErrorPipelinePanel(container: container)
+                    }
                 }
             }
 

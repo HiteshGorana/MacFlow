@@ -47,36 +47,38 @@ public struct InsertionPlaceholderView: View {
                 }
             }
 
-            GroupBox("Current Status") {
-                VStack(alignment: .leading, spacing: 10) {
-                    StatusPill(title: insertionTitle, tone: insertionTone)
-                        .accessibilityValue(insertionDescription)
-                    Text(insertionDescription)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Accessibility insertion status")
-
-                    StatusPill(title: undoTitle, tone: undoTone)
-                        .accessibilityValue(undoDescription)
-                    Text(undoDescription)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Post insert undo status")
-
-                    StatusPill(title: fallbackTitle, tone: fallbackTone)
-                        .accessibilityValue(fallbackDescription)
-                    Text(fallbackDescription)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Fallback insertion status")
-
-                    if let fallbackText = container.fallbackBufferText, !fallbackText.isEmpty {
-                        Text("Fallback buffer: \(fallbackText)")
-                            .font(.caption2)
+            if container.developerModeEnabled {
+                GroupBox("Current Status") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        StatusPill(title: insertionTitle, tone: insertionTone)
+                            .accessibilityValue(insertionDescription)
+                        Text(insertionDescription)
+                            .font(.caption)
                             .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                            .textSelection(.enabled)
-                            .accessibilityLabel("Fallback transcript buffer")
+                            .accessibilityLabel("Accessibility insertion status")
+
+                        StatusPill(title: undoTitle, tone: undoTone)
+                            .accessibilityValue(undoDescription)
+                        Text(undoDescription)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Post insert undo status")
+
+                        StatusPill(title: fallbackTitle, tone: fallbackTone)
+                            .accessibilityValue(fallbackDescription)
+                        Text(fallbackDescription)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Fallback insertion status")
+
+                        if let fallbackText = container.fallbackBufferText, !fallbackText.isEmpty {
+                            Text("Fallback buffer: \(fallbackText)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                                .textSelection(.enabled)
+                                .accessibilityLabel("Fallback transcript buffer")
+                        }
                     }
                 }
             }
@@ -128,56 +130,58 @@ public struct InsertionPlaceholderView: View {
                 }
             }
 
-            GroupBox("Recent Context") {
-                VStack(alignment: .leading, spacing: 8) {
-                    if !container.postInsertUndoLastText.isEmpty {
-                        Text("Undo target: \(container.postInsertUndoLastText)")
+            if container.developerModeEnabled {
+                GroupBox("Recent Context") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        if !container.postInsertUndoLastText.isEmpty {
+                            Text("Undo target: \(container.postInsertUndoLastText)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .textSelection(.enabled)
+                                .accessibilityLabel("Post insert undo target text")
+                        }
+
+                        Text("Fallback inserts: \(container.fallbackInsertCount), copies: \(container.fallbackCopyCount)")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .textSelection(.enabled)
-                            .accessibilityLabel("Post insert undo target text")
-                    }
+                            .accessibilityLabel(
+                                "Fallback insert count \(container.fallbackInsertCount), fallback copy count \(container.fallbackCopyCount)"
+                            )
 
-                    Text("Fallback inserts: \(container.fallbackInsertCount), copies: \(container.fallbackCopyCount)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(
-                            "Fallback insert count \(container.fallbackInsertCount), fallback copy count \(container.fallbackCopyCount)"
-                        )
-
-                    Text("Attempts: \(container.insertionAttemptCount)")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Insertion attempt count \(container.insertionAttemptCount)")
-
-                    if let method = container.lastInsertionMethod {
-                        Text("Last method: \(method.rawValue)")
+                        Text("Attempts: \(container.insertionAttemptCount)")
                             .font(.caption2)
                             .foregroundStyle(.secondary)
-                            .accessibilityLabel("Last insertion method \(method.rawValue)")
-                    }
+                            .accessibilityLabel("Insertion attempt count \(container.insertionAttemptCount)")
 
-                    if let targetApp = container.lastInsertionTargetAppBundleId, !targetApp.isEmpty {
-                        Text("Target app: \(targetApp)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .textSelection(.enabled)
-                            .accessibilityLabel("Last insertion target app \(targetApp)")
-                    }
+                        if let method = container.lastInsertionMethod {
+                            Text("Last method: \(method.rawValue)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("Last insertion method \(method.rawValue)")
+                        }
 
-                    if !container.lastInsertedText.isEmpty {
-                        Text(container.lastInsertedText)
-                            .font(.caption)
-                            .lineLimit(3)
-                            .textSelection(.enabled)
-                            .accessibilityLabel("Last inserted text")
-                    } else if !container.lastTranscript.isEmpty {
-                        Text("Ready to insert: \(container.lastTranscript)")
-                            .font(.caption)
-                            .lineLimit(2)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Ready to insert last transcript")
+                        if let targetApp = container.lastInsertionTargetAppBundleId, !targetApp.isEmpty {
+                            Text("Target app: \(targetApp)")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .textSelection(.enabled)
+                                .accessibilityLabel("Last insertion target app \(targetApp)")
+                        }
+
+                        if !container.lastInsertedText.isEmpty {
+                            Text(container.lastInsertedText)
+                                .font(.caption)
+                                .lineLimit(3)
+                                .textSelection(.enabled)
+                                .accessibilityLabel("Last inserted text")
+                        } else if !container.lastTranscript.isEmpty {
+                            Text("Ready to insert: \(container.lastTranscript)")
+                                .font(.caption)
+                                .lineLimit(2)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("Ready to insert last transcript")
+                        }
                     }
                 }
             }

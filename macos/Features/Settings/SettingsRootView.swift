@@ -11,14 +11,21 @@ public struct SettingsRootView: View {
     public var body: some View {
         TabView {
             ScrollableSettingsPage {
+                GeneralSettingsView()
+            }
+                .tabItem { Label("General", systemImage: "gearshape") }
+
+            ScrollableSettingsPage {
                 DictationPlaceholderView()
             }
                 .tabItem { Label("Dictation", systemImage: "mic") }
 
-            ScrollableSettingsPage {
-                RecognitionPreferenceView()
+            if container.developerModeEnabled {
+                ScrollableSettingsPage {
+                    RecognitionPreferenceView()
+                }
+                    .tabItem { Label("Recognition", systemImage: "cpu") }
             }
-                .tabItem { Label("Recognition", systemImage: "cpu") }
 
             ScrollableSettingsPage {
                 PermissionsPlaceholderView()
@@ -30,10 +37,12 @@ public struct SettingsRootView: View {
             }
                 .tabItem { Label("Insertion", systemImage: "text.cursor") }
 
-            ScrollableSettingsPage {
-                DiagnosticsPlaceholderView()
+            if container.developerModeEnabled {
+                ScrollableSettingsPage {
+                    DiagnosticsPlaceholderView()
+                }
+                    .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }
             }
-                .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }
         }
         .groupBoxStyle(SettingsPanelGroupBoxStyle())
     }
@@ -51,6 +60,151 @@ private struct ScrollableSettingsPage<Content: View>: View {
                 .padding(.bottom, 18)
         }
         .scrollIndicators(.visible)
+    }
+}
+
+private struct GeneralSettingsView: View {
+    @EnvironmentObject private var container: AppContainer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("General")
+                .font(.title3.bold())
+            Text("Set appearance, startup behavior, and simple/advanced settings visibility.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            GroupBox("Appearance") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Picker(
+                        "Theme",
+                        selection: Binding(
+                            get: { container.appearanceMode },
+                            set: { container.setAppearanceMode($0) }
+                        )
+                    ) {
+                        ForEach(AppearanceMode.allCases, id: \.self) { mode in
+                            Text(appearanceLabel(for: mode)).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .accessibilityLabel("Theme preference")
+
+                    Text("System follows macOS appearance. Light and Dark force app theme.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            GroupBox("Startup") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(
+                        "Launch Flow at login",
+                        isOn: Binding(
+                            get: { container.launchAtLoginEnabled },
+                            set: { container.setLaunchAtLoginEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Launch Flow at login")
+
+                    Text("Launch at login requires a bundled app install. Dev bundle runs may ignore this setting.")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            GroupBox("Experience Level") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(
+                        "Enable Developer Mode",
+                        isOn: Binding(
+                            get: { container.developerModeEnabled },
+                            set: { container.setDeveloperModeEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Enable developer mode")
+
+                    if container.developerModeEnabled {
+                        Text("Developer Mode shows Recognition and Diagnostics tabs plus extra runtime controls.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("Developer Mode is off. Only everyday dictation and insertion settings are shown.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            GroupBox("Persistence") {
+                VStack(alignment: .leading, spacing: 8) {
+                    StatusPill(title: settingsStatusTitle, tone: settingsStatusTone)
+                        .accessibilityValue(settingsStatusMessage)
+
+                    Text(settingsStatusMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Settings persistence status")
+                }
+            }
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+    }
+
+    private func appearanceLabel(for mode: AppearanceMode) -> String {
+        switch mode {
+        case .system:
+            return "System"
+        case .light:
+            return "Light"
+        case .dark:
+            return "Dark"
+        }
+    }
+
+    private var settingsStatusTitle: String {
+        switch container.settingsPersistenceState {
+        case .idle:
+            return "No Pending Changes"
+        case .saving:
+            return "Saving Settings"
+        case .saved:
+            return "Settings Saved"
+        case .failed:
+            return "Save Failed"
+        }
+    }
+
+    private var settingsStatusTone: StatusPill.Tone {
+        switch container.settingsPersistenceState {
+        case .idle:
+            return .neutral
+        case .saving:
+            return .active
+        case .saved:
+            return .success
+        case .failed:
+            return .error
+        }
+    }
+
+    private var settingsStatusMessage: String {
+        if let message = container.settingsPersistenceMessage, !message.isEmpty {
+            return message
+        }
+        switch container.settingsPersistenceState {
+        case .idle:
+            return "Settings will persist automatically."
+        case .saving:
+            return "Saving settings to local storage."
+        case .saved:
+            return "Latest settings change has been saved."
+        case .failed:
+            return "Unable to save settings. Try again."
+        }
     }
 }
 

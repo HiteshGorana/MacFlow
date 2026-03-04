@@ -39,6 +39,9 @@ Applies runtime configuration changes.
 
 Fields:
 - `patch`: partial config object
+  - `patch.appearanceMode: system | light | dark`
+  - `patch.launchAtLoginEnabled: Bool?`
+  - `patch.developerModeEnabled: Bool?`
   - `patch.languageCode: String?`
   - `patch.preferOnDeviceRecognition: Bool?`
   - `patch.performanceProfile: balanced | lowLatency | efficiency`

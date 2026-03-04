@@ -9,6 +9,7 @@ struct FlowApp: App {
     private let hotkeyMonitor: GlobalHotkeyMonitor
     private let voiceWaveformOverlayCoordinator: VoiceWaveformOverlayCoordinator
     private let holdToTalkCuePlayer: HoldToTalkCuePlayer
+    private let launchAtLoginManager: LaunchAtLoginManager
 
     init() {
         let speechService = NativeSpeechService()
@@ -26,6 +27,8 @@ struct FlowApp: App {
         voiceWaveformOverlayCoordinator = VoiceWaveformOverlayCoordinator(container: appContainer)
         let cuePlayer = HoldToTalkCuePlayer()
         holdToTalkCuePlayer = cuePlayer
+        let loginManager = LaunchAtLoginManager()
+        launchAtLoginManager = loginManager
 
         hotkeyMonitor = GlobalHotkeyMonitor(
             onPress: {
@@ -52,6 +55,7 @@ struct FlowApp: App {
             }
         )
         hotkeyMonitor.start()
+        loginManager.apply(enabled: appContainer.launchAtLoginEnabled)
     }
 
     var body: some Scene {
@@ -60,6 +64,7 @@ struct FlowApp: App {
                 .environmentObject(container)
                 .frame(width: 320)
                 .padding(12)
+                .preferredColorScheme(preferredColorScheme)
         }
         Settings {
             SettingsRootView()
@@ -72,6 +77,10 @@ struct FlowApp: App {
                     idealHeight: 700,
                     maxHeight: .infinity
                 )
+                .preferredColorScheme(preferredColorScheme)
+                .onChange(of: container.launchAtLoginEnabled) { _, enabled in
+                    launchAtLoginManager.apply(enabled: enabled)
+                }
         }
         .defaultSize(width: 980, height: 700)
         .windowResizability(.automatic)
@@ -80,7 +89,19 @@ struct FlowApp: App {
             QuickEntryPanelView()
                 .environmentObject(container)
                 .frame(minWidth: 460, minHeight: 320)
+                .preferredColorScheme(preferredColorScheme)
         }
         .defaultSize(width: 520, height: 360)
+    }
+
+    private var preferredColorScheme: ColorScheme? {
+        switch container.appearanceMode {
+        case .system:
+            return nil
+        case .light:
+            return .light
+        case .dark:
+            return .dark
+        }
     }
 }

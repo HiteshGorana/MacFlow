@@ -45,6 +45,9 @@ func runConfigurableSettingsIntegrationChecks() {
     _ = SettingsRootView().environmentObject(firstPath)
     _ = DictationPlaceholderView().environmentObject(firstPath)
 
+    firstPath.setAppearanceMode(.dark)
+    firstPath.setLaunchAtLoginEnabled(true)
+    firstPath.setDeveloperModeEnabled(true)
     firstPath.setLanguageCode("en-IN")
     firstPath.setPreferOnDeviceRecognition(false)
     firstPath.setHoldToTalkEnabled(false)
@@ -53,7 +56,7 @@ func runConfigurableSettingsIntegrationChecks() {
     firstPath.setHandsFreeModeEnabled(true)
 
     assert(firstPath.settingsPersistenceState == .saved)
-    assert(firstPath.settingsUpdateCount >= 6)
+    assert(firstPath.settingsUpdateCount >= 9)
 
     let secondSpeech = StubSpeechService(languageCode: "en-US")
     let secondInsertion = StubInsertionService()
@@ -68,6 +71,9 @@ func runConfigurableSettingsIntegrationChecks() {
     _ = SettingsRootView().environmentObject(secondPath)
     _ = StatusMenuView().environmentObject(secondPath)
 
+    assert(secondPath.appearanceMode == .dark)
+    assert(secondPath.launchAtLoginEnabled == true)
+    assert(secondPath.developerModeEnabled == true)
     assert(secondPath.languageCode == "en-IN")
     assert(secondPath.preferOnDeviceRecognition == false)
     assert(secondPath.holdToTalkEnabled == false)

@@ -28,6 +28,9 @@ public enum ConfigUpdateSource: String, Codable, Sendable, Equatable {
 }
 
 public struct ConfigPatch: Sendable, Equatable {
+    public var appearanceMode: AppearanceMode?
+    public var launchAtLoginEnabled: Bool?
+    public var developerModeEnabled: Bool?
     public var languageCode: String?
     public var preferOnDeviceRecognition: Bool?
     public var performanceProfile: PerformanceProfile?
@@ -45,6 +48,9 @@ public struct ConfigPatch: Sendable, Equatable {
     public var didCompletePermissionOnboarding: Bool?
 
     public init(
+        appearanceMode: AppearanceMode? = nil,
+        launchAtLoginEnabled: Bool? = nil,
+        developerModeEnabled: Bool? = nil,
         languageCode: String? = nil,
         preferOnDeviceRecognition: Bool? = nil,
         performanceProfile: PerformanceProfile? = nil,
@@ -61,6 +67,9 @@ public struct ConfigPatch: Sendable, Equatable {
         enforceSingleSession: Bool? = nil,
         didCompletePermissionOnboarding: Bool? = nil
     ) {
+        self.appearanceMode = appearanceMode
+        self.launchAtLoginEnabled = launchAtLoginEnabled
+        self.developerModeEnabled = developerModeEnabled
         self.languageCode = languageCode
         self.preferOnDeviceRecognition = preferOnDeviceRecognition
         self.performanceProfile = performanceProfile

@@ -1,6 +1,9 @@
 import Foundation
 
 public struct AppConfig: Codable, Equatable, Sendable {
+    public var appearanceMode: AppearanceMode
+    public var launchAtLoginEnabled: Bool
+    public var developerModeEnabled: Bool
     public var languageCode: String
     public var preferOnDeviceRecognition: Bool
     public var performanceProfile: PerformanceProfile
@@ -18,6 +21,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var didCompletePermissionOnboarding: Bool
 
     public init(
+        appearanceMode: AppearanceMode = .system,
+        launchAtLoginEnabled: Bool = false,
+        developerModeEnabled: Bool = false,
         languageCode: String = "en-US",
         preferOnDeviceRecognition: Bool = true,
         performanceProfile: PerformanceProfile = .balanced,
@@ -34,6 +40,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
         enforceSingleSession: Bool = true,
         didCompletePermissionOnboarding: Bool = false
     ) {
+        self.appearanceMode = appearanceMode
+        self.launchAtLoginEnabled = launchAtLoginEnabled
+        self.developerModeEnabled = developerModeEnabled
         self.languageCode = languageCode
         self.preferOnDeviceRecognition = preferOnDeviceRecognition
         self.performanceProfile = performanceProfile
@@ -52,6 +61,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
+        case appearanceMode
+        case launchAtLoginEnabled
+        case developerModeEnabled
         case languageCode
         case preferOnDeviceRecognition
         case performanceProfile
@@ -72,6 +84,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
+        self.appearanceMode = try container.decodeIfPresent(AppearanceMode.self, forKey: .appearanceMode) ?? .system
+        self.launchAtLoginEnabled = try container.decodeIfPresent(Bool.self, forKey: .launchAtLoginEnabled) ?? false
+        self.developerModeEnabled = try container.decodeIfPresent(Bool.self, forKey: .developerModeEnabled) ?? false
         self.languageCode = try container.decodeIfPresent(String.self, forKey: .languageCode) ?? "en-US"
         self.preferOnDeviceRecognition =
             try container.decodeIfPresent(Bool.self, forKey: .preferOnDeviceRecognition) ?? true
