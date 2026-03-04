@@ -28,16 +28,37 @@ final class VoiceWaveformOverlayController {
 
         guard let panel else { return }
         position(panel: panel)
-        panel.orderFrontRegardless()
+        if !panel.isVisible {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.12
+                panel.animator().alphaValue = 1
+            }
+        } else {
+            panel.orderFrontRegardless()
+        }
     }
 
     private func hide() {
-        panel?.orderOut(nil)
+        guard let panel, panel.isVisible else { return }
+        NSAnimationContext.runAnimationGroup(
+            { context in
+                context.duration = 0.10
+                panel.animator().alphaValue = 0
+            },
+            completionHandler: { [weak panel] in
+                DispatchQueue.main.async {
+                    panel?.orderOut(nil)
+                    panel?.alphaValue = 1
+                }
+            }
+        )
     }
 
     private func makePanel(container: AppContainer) -> NSPanel {
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 206, height: 66),
+            contentRect: NSRect(x: 0, y: 0, width: 132, height: 30),
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
@@ -55,7 +76,16 @@ final class VoiceWaveformOverlayController {
 
         let rootView = VoiceWaveformOverlayView()
             .environmentObject(container)
-        panel.contentView = NSHostingView(rootView: rootView)
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.wantsLayer = true
+        hostingView.layer?.backgroundColor = NSColor.clear.cgColor
+        hostingView.layer?.cornerRadius = panel.frame.height / 2
+        hostingView.layer?.masksToBounds = true
+        panel.contentView = hostingView
+        panel.contentView?.wantsLayer = true
+        panel.contentView?.layer?.backgroundColor = NSColor.clear.cgColor
+        panel.contentView?.layer?.cornerRadius = panel.frame.height / 2
+        panel.contentView?.layer?.masksToBounds = true
         return panel
     }
 
@@ -68,7 +98,7 @@ final class VoiceWaveformOverlayController {
         guard let targetScreen else { return }
         let visibleFrame = targetScreen.visibleFrame
         let x = visibleFrame.midX - (panel.frame.width / 2)
-        let y = visibleFrame.minY + 78
+        let y = visibleFrame.minY + 76
         panel.setFrameOrigin(NSPoint(x: round(x), y: round(y)))
     }
 }

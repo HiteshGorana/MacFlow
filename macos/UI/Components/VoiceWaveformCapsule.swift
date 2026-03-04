@@ -6,11 +6,13 @@ public struct VoiceWaveformCapsule: View {
         case finalizing
     }
 
+    private let renderedBarCount = 40
     private let samples: [Double]
     private let phase: Phase
+
+    private let waveformTint = Color.white.opacity(0.90)
+    private let finalizingTint = Color(red: 0.66, green: 0.59, blue: 0.97)
     private let barColor = Color.white.opacity(0.96)
-    private let glowColor = Color(red: 0.56, green: 0.68, blue: 1.0)
-    private let progressTint = Color(red: 0.50, green: 0.44, blue: 0.82)
 
     public init(samples: [Double], phase: Phase) {
         self.samples = samples
@@ -20,18 +22,12 @@ public struct VoiceWaveformCapsule: View {
     public var body: some View {
         ZStack {
             Capsule(style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [Color(white: 0.03), Color(white: 0.07)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                )
+                .fill(backgroundGradient)
                 .overlay(
                     Capsule(style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [Color.white.opacity(0.09), .clear],
+                                colors: [Color.white.opacity(0.10), .clear],
                                 startPoint: .top,
                                 endPoint: .center
                             )
@@ -39,19 +35,20 @@ public struct VoiceWaveformCapsule: View {
                 )
                 .overlay(
                     Capsule(style: .continuous)
-                        .stroke(Color.white.opacity(0.10), lineWidth: 0.65)
+                        .stroke(Color.white.opacity(0.10), lineWidth: 0.8)
                 )
+
             content
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 2)
         }
-        .frame(width: 202, height: 58)
-        .shadow(color: .black.opacity(0.42), radius: 16, x: 0, y: 8)
-        .scaleEffect(phase == .listening ? 1 + (averageLevel * 0.02) : 1)
+        .frame(width: 132, height: 30)
+        .clipShape(Capsule(style: .continuous))
+        .scaleEffect(phase == .listening ? 1 + (averageLevel * 0.012) : 1)
         .animation(.easeOut(duration: 0.14), value: averageLevel)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(accessibilityLabel)
-            .accessibilityValue(accessibilityValue)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(accessibilityValue)
     }
 
     @ViewBuilder
@@ -59,26 +56,26 @@ public struct VoiceWaveformCapsule: View {
         switch phase {
         case .listening:
             waveformBars
-                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         case .finalizing:
             TimelineView(.animation) { timeline in
-                let now = timeline.date.timeIntervalSinceReferenceDate
-                HStack(spacing: 14) {
-                    HStack(spacing: 4) {
-                        ForEach(0..<10, id: \.self) { index in
+                HStack(spacing: 6) {
+                    HStack(spacing: 1.8) {
+                        ForEach(0..<14, id: \.self) { index in
                             Circle()
                                 .fill(Color.white)
-                                .frame(width: 3, height: 3)
-                                .opacity(finalizingDotOpacity(index: index, time: now))
+                                .frame(width: 2.2, height: 2.2)
+                                .opacity(finalizingDotOpacity(index: index, time: timeline.date))
                         }
                     }
-                    .frame(height: 12)
-                    .drawingGroup(opaque: false)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
                     ProgressView()
-                        .controlSize(.small)
-                        .tint(progressTint)
+                        .controlSize(.mini)
+                        .tint(finalizingTint)
+                        .scaleEffect(0.82)
                 }
-                .frame(maxWidth: .infinity, alignment: .center)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
         }
     }
@@ -86,32 +83,78 @@ public struct VoiceWaveformCapsule: View {
     private var waveformBars: some View {
         ZStack {
             Capsule(style: .continuous)
-                .fill(glowColor.opacity(0.12 + (averageLevel * 0.24)))
-                .blur(radius: 5)
-                .frame(height: 16 + (averageLevel * 12))
+                .fill(waveformTint.opacity(0.10 + (averageLevel * 0.10)))
+                .blur(radius: 3.8)
+                .frame(height: 5 + (averageLevel * 6))
 
-            HStack(alignment: .center, spacing: 4) {
+            HStack(alignment: .center, spacing: 0.7) {
                 ForEach(Array(displaySamples.enumerated()), id: \.offset) { index, sample in
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    RoundedRectangle(cornerRadius: 1.2, style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [barColor.opacity(0.86), barColor],
+                                colors: [barColor.opacity(0.84), barColor],
                                 startPoint: .bottom,
                                 endPoint: .top
                             )
                         )
-                        .frame(width: 6, height: barHeight(sample: sample, index: index, count: displaySamples.count))
+                        .frame(width: 2.2, height: barHeight(sample: sample, index: index, count: displaySamples.count))
                 }
             }
         }
-        .animation(.interactiveSpring(response: 0.18, dampingFraction: 0.80), value: displaySamples)
+        .animation(.interactiveSpring(response: 0.20, dampingFraction: 0.84), value: displaySamples)
+    }
+
+    private var backgroundGradient: LinearGradient {
+        switch phase {
+        case .listening:
+            return LinearGradient(
+                colors: [
+                    Color(white: 0.02),
+                    Color(white: 0.05),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        case .finalizing:
+            return LinearGradient(
+                colors: [
+                    Color(white: 0.02),
+                    Color(white: 0.05),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
     }
 
     private var displaySamples: [Double] {
         if samples.isEmpty {
-            return Array(repeating: 0.1, count: 11)
+            return Array(repeating: 0.1, count: renderedBarCount)
         }
-        return samples.map { min(max($0, 0.1), 1) }
+
+        let normalized = samples.map { min(max($0, 0.1), 1) }
+        guard normalized.count != renderedBarCount else { return normalized }
+
+        guard normalized.count > 1 else {
+            return Array(repeating: normalized.first ?? 0.1, count: renderedBarCount)
+        }
+
+        var rendered: [Double] = []
+        rendered.reserveCapacity(renderedBarCount)
+        for index in 0..<renderedBarCount {
+            let progress = Double(index) / Double(max(1, renderedBarCount - 1))
+            let sourcePosition = progress * Double(normalized.count - 1)
+            let lowerIndex = Int(floor(sourcePosition))
+            let upperIndex = Int(ceil(sourcePosition))
+            if lowerIndex == upperIndex {
+                rendered.append(normalized[lowerIndex])
+            } else {
+                let fraction = sourcePosition - Double(lowerIndex)
+                let interpolated = normalized[lowerIndex] + ((normalized[upperIndex] - normalized[lowerIndex]) * fraction)
+                rendered.append(interpolated)
+            }
+        }
+        return rendered
     }
 
     private var averageLevel: Double {
@@ -123,14 +166,26 @@ public struct VoiceWaveformCapsule: View {
         let centerIndex = Double(max(1, count - 1)) / 2
         let distanceFromCenter = abs(Double(index) - centerIndex)
         let centerBias = 1 - (distanceFromCenter / max(1, centerIndex))
-        let amplitude = (0.66 + (centerBias * 0.62)) * pow(sample, 0.92)
-        return CGFloat(7 + (amplitude * 24))
+        let amplitude = (0.54 + (centerBias * 0.90)) * pow(sample, 0.94)
+        return CGFloat(3 + (amplitude * 8))
     }
 
-    private func finalizingDotOpacity(index: Int, time: TimeInterval) -> Double {
-        let phaseOffset = (time * 8.0) - (Double(index) * 0.52)
-        let wave = (sin(phaseOffset) + 1) / 2
-        return 0.22 + (wave * 0.72)
+    private func finalizingDotOpacity(index: Int, time: Date) -> Double {
+        let cycle = Int(time.timeIntervalSinceReferenceDate * 8) % 14
+        if cycle == index {
+            return 0.92
+        }
+        let distance = min(abs(cycle - index), 14 - abs(cycle - index))
+        switch distance {
+        case 0:
+            return 0.92
+        case 1:
+            return 0.62
+        case 2:
+            return 0.40
+        default:
+            return 0.22
+        }
     }
 
     private var accessibilityLabel: String {

@@ -10,14 +10,13 @@ final class VoiceWaveformOverlayCoordinator {
     init(container: AppContainer) {
         overlayController = VoiceWaveformOverlayController(container: container)
 
-        Publishers.CombineLatest4(
-            container.$isHoldToTalkActive,
+        Publishers.CombineLatest3(
             container.$isHoldToTalkFinalizingWaveformVisible,
             container.$isListening,
             container.$finalTranscriptCommitState
         )
-        .map { isHoldToTalkActive, isFinalizingVisible, isListening, finalCommitState in
-            isHoldToTalkActive || (isFinalizingVisible && !isListening && finalCommitState == .pending)
+        .map { isFinalizingVisible, isListening, finalCommitState in
+            isListening || (isFinalizingVisible && finalCommitState == .pending)
         }
         .removeDuplicates()
         .receive(on: DispatchQueue.main)

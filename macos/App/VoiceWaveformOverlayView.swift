@@ -10,7 +10,6 @@ struct VoiceWaveformOverlayView: View {
             samples: container.waveformSamples,
             phase: phase
         )
-        .padding(4)
         .allowsHitTesting(false)
         .background(Color.clear)
         .accessibilityIdentifier("voice-waveform-overlay")
