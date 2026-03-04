@@ -104,6 +104,7 @@ public final class AppContainer: ObservableObject {
     private var holdToTalkStartedAtMs: Int64?
     private var dictationStartedAtMs: Int64?
     private var activeTargetAppBundleId: String?
+    private var pendingHoldToTalkStopWorkItem: DispatchWorkItem?
     private var fallbackTargetAppBundleId: String?
     private var postInsertUndoExpiresAtMs: Int64?
     private var postInsertUndoTargetAppBundleId: String?
@@ -259,6 +260,8 @@ public final class AppContainer: ObservableObject {
         guard !isListening else { return }
 
         isHoldToTalkActive = true
+        pendingHoldToTalkStopWorkItem?.cancel()
+        pendingHoldToTalkStopWorkItem = nil
         holdToTalkStartedAtMs = currentTimestampMs()
         lastHoldToTalkDurationMs = nil
 
@@ -279,6 +282,24 @@ public final class AppContainer: ObservableObject {
         holdToTalkStartedAtMs = nil
 
         guard isListening else { return }
+        if reason == .userRelease,
+            let captureConfig = speechService as? DictationStopTailCaptureConfigurableSpeechService,
+            captureConfig.stopTailCaptureDelayMs > 0
+        {
+            pendingHoldToTalkStopWorkItem?.cancel()
+            let workItem = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.pendingHoldToTalkStopWorkItem = nil
+                guard self.isListening else { return }
+                self.stopDictation(reason: reason)
+            }
+            pendingHoldToTalkStopWorkItem = workItem
+            DispatchQueue.main.asyncAfter(
+                deadline: .now() + .milliseconds(captureConfig.stopTailCaptureDelayMs),
+                execute: workItem
+            )
+            return
+        }
         stopDictation(reason: reason)
     }
 
@@ -294,6 +315,9 @@ public final class AppContainer: ObservableObject {
             return
         }
 
+        pendingHoldToTalkStopWorkItem?.cancel()
+        pendingHoldToTalkStopWorkItem = nil
+
         if isHoldToTalkActive {
             isHoldToTalkActive = false
             if let startedAt = holdToTalkStartedAtMs {
@@ -302,20 +326,9 @@ public final class AppContainer: ObservableObject {
             holdToTalkStartedAtMs = nil
         }
 
-        let finalPartialSnapshot = partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finalPartialStability = partialTranscriptStability
         let sessionDurationMs = currentSessionDurationMs()
         let insertionTargetAppBundleId = activeTargetAppBundleId
-        let shouldCommitFinalTranscript =
-            !finalPartialSnapshot.isEmpty && (finalTranscriptCommitEnabled || reason != .userRelease)
         let shouldInsertCommittedTranscript = reason == .userRelease
-        if shouldCommitFinalTranscript {
-            finalTranscriptCommitState = .pending
-            finalTranscriptCommitMessage = "Finalizing transcript..."
-        } else {
-            finalTranscriptCommitState = .idle
-            finalTranscriptCommitMessage = nil
-        }
 
         appendCommand(
             .dictationStop(
@@ -328,6 +341,19 @@ public final class AppContainer: ObservableObject {
         )
 
         speechService.stopDictation()
+
+        let finalPartialSnapshot = partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let finalPartialStability = partialTranscriptStability
+        let shouldCommitFinalTranscript =
+            !finalPartialSnapshot.isEmpty && (finalTranscriptCommitEnabled || reason != .userRelease)
+        if shouldCommitFinalTranscript {
+            finalTranscriptCommitState = .pending
+            finalTranscriptCommitMessage = "Finalizing transcript..."
+        } else {
+            finalTranscriptCommitState = .idle
+            finalTranscriptCommitMessage = nil
+        }
+
         isListening = false
         activeSessionId = nil
         lastCompletedSessionId = sessionId

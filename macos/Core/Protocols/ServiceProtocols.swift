@@ -31,6 +31,10 @@ public protocol PartialTranscriptionStreamingService: AnyObject {
     var partialTranscriptHandler: ((String, Double) -> Void)? { get set }
 }
 
+public protocol DictationStopTailCaptureConfigurableSpeechService: AnyObject {
+    var stopTailCaptureDelayMs: Int { get }
+}
+
 public protocol RawAudioStoragePolicyReportingSpeechService: AnyObject {
     var storesRawAudioByDefault: Bool { get }
 }
