@@ -6,13 +6,14 @@ public struct VoiceWaveformCapsule: View {
         case finalizing
     }
 
-    private let renderedBarCount = 40
+    private let renderedBarCount = 32
+    private let capsuleWidth: CGFloat = 132
+    private let capsuleHeight: CGFloat = 30
     private let samples: [Double]
     private let phase: Phase
 
-    private let waveformTint = Color.white.opacity(0.90)
-    private let finalizingTint = Color(red: 0.66, green: 0.59, blue: 0.97)
-    private let barColor = Color.white.opacity(0.96)
+    private let listeningBarTint = Color.white
+    private let finalizingBarTint = Color(red: 0.72, green: 0.67, blue: 0.99)
 
     public init(samples: [Double], phase: Phase) {
         self.samples = samples
@@ -25,95 +26,118 @@ public struct VoiceWaveformCapsule: View {
 
         ZStack {
             Capsule(style: .continuous)
-                .fill(backgroundGradient)
+                .fill(backgroundGradient(level: level))
                 .overlay(
                     Capsule(style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.10), .clear],
-                                startPoint: .top,
-                                endPoint: .center
-                            )
-                        )
-                )
-                .overlay(
-                    Capsule(style: .continuous)
-                        .stroke(Color.white.opacity(0.10), lineWidth: 0.8)
+                        .stroke(borderColor, lineWidth: 0.8)
                 )
 
-            content(displaySamples: renderedSamples, averageLevel: level)
-                .padding(.horizontal, 4)
-                .padding(.vertical, 2)
+            content(displaySamples: renderedSamples)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
         }
-        .frame(width: 132, height: 30)
+        .frame(width: capsuleWidth, height: capsuleHeight)
         .clipShape(Capsule(style: .continuous))
-        .scaleEffect(phase == .listening ? 1 + (level * 0.012) : 1)
-        .animation(.easeOut(duration: 0.14), value: level)
+        .shadow(color: Color.black.opacity(0.18), radius: 7, x: 0, y: 3)
+        .scaleEffect(phase == .listening ? 1 + (level * 0.006) : 1)
+        .animation(.easeOut(duration: 0.10), value: level)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(accessibilityValue)
     }
 
     @ViewBuilder
-    private func content(displaySamples: [Double], averageLevel: Double) -> some View {
+    private func content(displaySamples: [Double]) -> some View {
         switch phase {
         case .listening:
-            waveformBars(displaySamples: displaySamples, averageLevel: averageLevel)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { timeline in
+                listeningWaveform(displaySamples: displaySamples, time: timeline.date)
+            }
         case .finalizing:
-            TimelineView(.periodic(from: .now, by: 1.0 / 12.0)) { timeline in
-                HStack(spacing: 6) {
-                    HStack(spacing: 1.8) {
-                        ForEach(0..<14, id: \.self) { index in
-                            Circle()
-                                .fill(Color.white)
-                                .frame(width: 2.2, height: 2.2)
-                                .opacity(finalizingDotOpacity(index: index, time: timeline.date))
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    ProgressView()
-                        .controlSize(.mini)
-                        .tint(finalizingTint)
-                        .scaleEffect(0.82)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+            TimelineView(.periodic(from: .now, by: 1.0 / 14.0)) { timeline in
+                finalizingWaveform(time: timeline.date)
             }
         }
     }
 
-    private func waveformBars(displaySamples: [Double], averageLevel: Double) -> some View {
-        ZStack {
-            Capsule(style: .continuous)
-                .fill(waveformTint.opacity(0.10 + (averageLevel * 0.10)))
-                .blur(radius: 3.8)
-                .frame(height: 5 + (averageLevel * 6))
+    private func waveformBars(displaySamples: [Double], averageLevel: Double, tint: Color) -> some View {
+        HStack(alignment: .center, spacing: 1.3) {
+            ForEach(Array(displaySamples.enumerated()), id: \.offset) { index, sample in
+                let opacity = barOpacity(sample: sample, index: index, count: displaySamples.count)
+                RoundedRectangle(cornerRadius: 0.9, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                tint.opacity(max(0.20, opacity * 0.68)),
+                                tint.opacity(opacity)
+                            ],
+                            startPoint: .bottom,
+                            endPoint: .top
+                        )
+                    )
+                    .frame(
+                        width: 2.0,
+                        height: barHeight(sample: sample, index: index, count: displaySamples.count)
+                    )
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .opacity(0.88 + (averageLevel * 0.05))
+        .animation(.easeOut(duration: 0.06), value: displaySamples)
+    }
 
-            HStack(alignment: .center, spacing: 0.7) {
-                ForEach(Array(displaySamples.enumerated()), id: \.offset) { index, sample in
-                    RoundedRectangle(cornerRadius: 1.2, style: .continuous)
+    private func listeningWaveform(displaySamples: [Double], time: Date) -> some View {
+        let animatedSamples = animatedListeningDisplaySamples(baseSamples: displaySamples, time: time)
+        return waveformBars(
+            displaySamples: animatedSamples,
+            averageLevel: averageLevel(for: animatedSamples),
+            tint: listeningBarTint
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+    }
+
+    private func finalizingWaveform(time: Date) -> some View {
+        HStack(spacing: 7) {
+            ProgressView()
+                .controlSize(.mini)
+                .tint(finalizingBarTint.opacity(0.95))
+                .scaleEffect(0.95)
+
+            HStack(spacing: 3.5) {
+                ForEach(0..<3, id: \.self) { index in
+                    Circle()
+                        .fill(finalizingBarTint)
+                        .frame(width: 3.4, height: 3.4)
+                        .opacity(finalizingDotOpacity(index: index, time: time))
+                }
+            }
+
+            Capsule(style: .continuous)
+                .fill(finalizingBarTint.opacity(0.16))
+                .frame(height: 4)
+                .overlay(alignment: .leading) {
+                    Capsule(style: .continuous)
                         .fill(
                             LinearGradient(
-                                colors: [barColor.opacity(0.84), barColor],
-                                startPoint: .bottom,
-                                endPoint: .top
+                                colors: [finalizingBarTint.opacity(0.25), finalizingBarTint.opacity(0.90)],
+                                startPoint: .leading,
+                                endPoint: .trailing
                             )
                         )
-                        .frame(width: 2.2, height: barHeight(sample: sample, index: index, count: displaySamples.count))
+                        .frame(width: loadingRailWidth(for: time))
                 }
-            }
         }
-        .animation(.interactiveSpring(response: 0.20, dampingFraction: 0.84), value: displaySamples)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
     }
 
-    private var backgroundGradient: LinearGradient {
+    private func backgroundGradient(level: Double) -> LinearGradient {
+        let topLift = min(0.06, level * 0.05)
         switch phase {
         case .listening:
             return LinearGradient(
                 colors: [
-                    Color(white: 0.02),
-                    Color(white: 0.05),
+                    Color(red: 0.10 + topLift, green: 0.11 + (topLift * 0.8), blue: 0.16 + (topLift * 0.5)),
+                    Color(red: 0.04, green: 0.05, blue: 0.08)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -121,12 +145,21 @@ public struct VoiceWaveformCapsule: View {
         case .finalizing:
             return LinearGradient(
                 colors: [
-                    Color(white: 0.02),
-                    Color(white: 0.05),
+                    Color(red: 0.14 + topLift, green: 0.11 + (topLift * 0.7), blue: 0.22 + (topLift * 0.7)),
+                    Color(red: 0.06, green: 0.05, blue: 0.12)
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
+        }
+    }
+
+    private var borderColor: Color {
+        switch phase {
+        case .listening:
+            return Color.white.opacity(0.12)
+        case .finalizing:
+            return Color(red: 0.76, green: 0.71, blue: 0.98).opacity(0.34)
         }
     }
 
@@ -169,26 +202,47 @@ public struct VoiceWaveformCapsule: View {
         let centerIndex = Double(max(1, count - 1)) / 2
         let distanceFromCenter = abs(Double(index) - centerIndex)
         let centerBias = 1 - (distanceFromCenter / max(1, centerIndex))
-        let amplitude = (0.54 + (centerBias * 0.90)) * pow(sample, 0.94)
-        return CGFloat(3 + (amplitude * 8))
+        let amplitude = (0.40 + (centerBias * 0.60)) * pow(sample, 0.92)
+        return CGFloat(2.0 + (amplitude * 8.2))
+    }
+
+    private func barOpacity(sample: Double, index: Int, count: Int) -> Double {
+        let centerIndex = Double(max(1, count - 1)) / 2
+        let centerDistance = abs(Double(index) - centerIndex)
+        let centerFactor = 1 - (centerDistance / max(1, centerIndex))
+        return min(0.92, 0.24 + (pow(sample, 0.84) * 0.48) + (centerFactor * 0.14))
+    }
+
+    private func animatedListeningDisplaySamples(baseSamples: [Double], time: Date) -> [Double] {
+        guard !baseSamples.isEmpty else { return baseSamples }
+
+        let t = time.timeIntervalSinceReferenceDate
+        let centerIndex = Double(max(1, baseSamples.count - 1)) / 2
+        let breathingFloor = 0.10 + ((sin(t * 2.2) * 0.5 + 0.5) * 0.010)
+
+        return baseSamples.enumerated().map { index, sample in
+            let centerDistance = abs(Double(index) - centerIndex)
+            let centerWeight = 1 - (centerDistance / max(1, centerIndex))
+            let ripple = sin((t * 8.8) + (Double(index) * 0.40)) * 0.012 * centerWeight
+            let shimmer = sin((t * 12.6) + (Double(index) * 0.92)) * 0.0028
+            let motionFloor = breathingFloor + (centerWeight * 0.008)
+            let mixed = sample + ripple + shimmer
+            let responsive = (sample * 0.82) + (mixed * 0.18)
+            return min(1, max(motionFloor, responsive))
+        }
     }
 
     private func finalizingDotOpacity(index: Int, time: Date) -> Double {
-        let cycle = Int(time.timeIntervalSinceReferenceDate * 8) % 14
-        if cycle == index {
-            return 0.92
-        }
-        let distance = min(abs(cycle - index), 14 - abs(cycle - index))
-        switch distance {
-        case 0:
-            return 0.92
-        case 1:
-            return 0.62
-        case 2:
-            return 0.40
-        default:
-            return 0.22
-        }
+        let phase = Int(time.timeIntervalSinceReferenceDate * 3.4) % 3
+        return phase == index ? 1.0 : 0.28
+    }
+
+    private func loadingRailWidth(for time: Date) -> CGFloat {
+        let t = time.timeIntervalSinceReferenceDate
+        let progress = (sin(t * 3.2) * 0.5) + 0.5
+        let minWidth: CGFloat = 14
+        let maxWidth: CGFloat = 34
+        return minWidth + (CGFloat(progress) * (maxWidth - minWidth))
     }
 
     private var accessibilityLabel: String {
