@@ -45,6 +45,24 @@ func runTextExpansionEngineUnitChecks() {
             createdAtMs: now + 3,
             updatedAtMs: now + 3
         ),
+        TextExpanderSnippet(
+            id: UUID(uuidString: "55555555-5555-5555-5555-555555555555")!,
+            trigger: ":hello",
+            replacement: "hello {{args}}",
+            isEnabled: true,
+            appFilter: .allowAll,
+            createdAtMs: now + 4,
+            updatedAtMs: now + 4
+        ),
+        TextExpanderSnippet(
+            id: UUID(uuidString: "66666666-6666-6666-6666-666666666666")!,
+            trigger: ":meet",
+            replacement: "Hi {{arg1}} from {{arg2}}.",
+            isEnabled: true,
+            appFilter: .allowAll,
+            createdAtMs: now + 5,
+            updatedAtMs: now + 5
+        ),
     ]
 
     let longestMatch = engine.resolveMatch(
@@ -102,6 +120,37 @@ func runTextExpansionEngineUnitChecks() {
         targetAppBundleId: "com.apple.TextEdit"
     )
     assert(boundaryMismatchResolution == .noMatch(.boundaryMismatch))
+
+    let argumentNoCommit = engine.resolveMatch(
+        in: ":hello hitesh",
+        snippets: snippets,
+        targetAppBundleId: "com.apple.TextEdit"
+    )
+    assert(argumentNoCommit == nil)
+
+    let argumentCommitMatch = engine.resolveMatch(
+        in: ":hello hitesh ",
+        snippets: snippets,
+        targetAppBundleId: "com.apple.TextEdit"
+    )
+    assert(argumentCommitMatch?.trigger == ":hello")
+    assert(argumentCommitMatch?.arguments == "hitesh")
+    assert(argumentCommitMatch?.triggerLength == 14)
+
+    let multiWordArgumentMatch = engine.resolveMatch(
+        in: "prefix :hello hitesh gorana ",
+        snippets: snippets,
+        targetAppBundleId: "com.apple.TextEdit"
+    )
+    assert(multiWordArgumentMatch?.arguments == "hitesh gorana")
+
+    let positionalArgumentMatch = engine.resolveMatch(
+        in: ":meet hitesh jaipur ",
+        snippets: snippets,
+        targetAppBundleId: "com.apple.TextEdit"
+    )
+    assert(positionalArgumentMatch?.arguments == "hitesh jaipur")
+    assert(positionalArgumentMatch?.argumentValues == ["hitesh", "jaipur"])
 }
 
 private let _textExpansionEngineUnitChecksExecuted: Void = {

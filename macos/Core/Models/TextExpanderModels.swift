@@ -163,17 +163,23 @@ public struct TextExpansionMatch: Sendable, Equatable {
     public var trigger: String
     public var replacement: String
     public var triggerLength: Int
+    public var arguments: String?
+    public var argumentValues: [String]
 
     public init(
         snippetId: UUID,
         trigger: String,
         replacement: String,
-        triggerLength: Int
+        triggerLength: Int,
+        arguments: String? = nil,
+        argumentValues: [String] = []
     ) {
         self.snippetId = snippetId
         self.trigger = trigger
         self.replacement = replacement
         self.triggerLength = triggerLength
+        self.arguments = arguments
+        self.argumentValues = argumentValues
     }
 }
 

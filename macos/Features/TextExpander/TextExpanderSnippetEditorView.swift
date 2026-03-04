@@ -64,6 +64,11 @@ struct TextExpanderSnippetEditorView: View {
                         RoundedRectangle(cornerRadius: 8)
                             .strokeBorder(Color.secondary.opacity(0.25))
                     )
+                Text(
+                    "Tokens: {{args}}, {{arg1}}, {{arg2}}..., {{date}}, {{time}}, {{datetime}}. For args, type trigger + args + double-space."
+                )
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
 
             Picker("App Filter", selection: $filterMode) {

@@ -140,6 +140,7 @@ public final class AppContainer: ObservableObject {
         (":date", "{{date}}"),
         (":time", "{{time}}"),
         (":datetime", "{{datetime}}"),
+        (":hello", "hello {{args}}"),
     ]
     private static let textExpanderDateFormatter: DateFormatter = {
         let formatter = DateFormatter()
@@ -161,6 +162,9 @@ public final class AppContainer: ObservableObject {
         formatter.timeZone = .current
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
         return formatter
+    }()
+    private static let textExpanderPositionalArgumentRegex: NSRegularExpression = {
+        try! NSRegularExpression(pattern: #"\{\{arg(\d+)\}\}"#)
     }()
     private let adaptiveTriggerRules = AdaptiveTriggerCoachingRuleSet.v1
     private let confidenceSpanMinStability = 0.9
@@ -974,11 +978,20 @@ public final class AppContainer: ObservableObject {
         }
 
         if let boundaryText = textExpanderBoundaryText(for: character, keyCode: event.keyCode) {
-            attemptTextExpansion(
+            let didExpand = attemptTextExpansion(
                 boundaryText: boundaryText,
                 targetAppBundleId: event.targetAppBundleId
             )
-            textExpanderInputBuffer.removeAll(keepingCapacity: true)
+            if didExpand {
+                textExpanderInputBuffer.removeAll(keepingCapacity: true)
+            } else if textExpanderShouldCaptureBoundaryText(boundaryText) {
+                textExpanderInputBuffer.append(contentsOf: boundaryText)
+                if textExpanderInputBuffer.count > maxTextExpanderInputBufferLength {
+                    textExpanderInputBuffer.removeFirst(
+                        textExpanderInputBuffer.count - maxTextExpanderInputBufferLength
+                    )
+                }
+            }
             return
         }
 
@@ -2143,7 +2156,7 @@ public final class AppContainer: ObservableObject {
         }
     }
 
-    private func attemptTextExpansion(boundaryText: String?, targetAppBundleId: String?) {
+    private func attemptTextExpansion(boundaryText: String?, targetAppBundleId: String?) -> Bool {
         let resolution = textExpansionEngine.resolve(
             in: textExpanderInputBuffer,
             snippets: textExpanderSnippets,
@@ -2154,6 +2167,7 @@ public final class AppContainer: ObservableObject {
         case .match(let match):
             textExpanderMatchCount += 1
             executeTextExpansion(match: match, boundaryText: boundaryText, targetAppBundleId: targetAppBundleId)
+            return true
         case .noMatch(let reason):
             textExpanderSkipCount += 1
             switch reason {
@@ -2164,6 +2178,7 @@ public final class AppContainer: ObservableObject {
             case .boundaryMismatch:
                 diagnosticsService.log(.info("text_expander.skip.boundary_mismatch"))
             }
+            return false
         }
     }
 
@@ -2180,7 +2195,12 @@ public final class AppContainer: ObservableObject {
         }
 
         let startMs = currentTimestampMs()
-        let resolvedReplacement = resolvedTextExpanderReplacement(from: match.replacement, timestampMs: startMs)
+        let resolvedReplacement = resolvedTextExpanderReplacement(
+            from: match.replacement,
+            arguments: match.arguments,
+            argumentValues: match.argumentValues,
+            timestampMs: startMs
+        )
         textExpanderSuppressedUntilMs = startMs + textExpanderRecursionSuppressWindowMs
 
         do {
@@ -2255,6 +2275,10 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    private func textExpanderShouldCaptureBoundaryText(_ boundaryText: String) -> Bool {
+        boundaryText == " " || boundaryText == "\t"
+    }
+
     private static func snippetSortOrder(lhs: TextExpanderSnippet, rhs: TextExpanderSnippet) -> Bool {
         if lhs.isEnabled != rhs.isEnabled {
             return lhs.isEnabled && !rhs.isEnabled
@@ -2265,19 +2289,42 @@ public final class AppContainer: ObservableObject {
         return lhs.createdAtMs < rhs.createdAtMs
     }
 
-    private func resolvedTextExpanderReplacement(from template: String, timestampMs: Int64) -> String {
+    private func resolvedTextExpanderReplacement(
+        from template: String,
+        arguments: String?,
+        argumentValues: [String],
+        timestampMs: Int64
+    ) -> String {
         let date = Date(timeIntervalSince1970: Double(timestampMs) / 1000)
         let tokenValues: [(token: String, value: String)] = [
             ("{{date}}", Self.textExpanderDateFormatter.string(from: date)),
             ("{{time}}", Self.textExpanderTimeFormatter.string(from: date)),
             ("{{datetime}}", Self.textExpanderDateTimeFormatter.string(from: date)),
+            ("{{args}}", arguments?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""),
         ]
 
         var resolved = template
         for token in tokenValues {
             resolved = resolved.replacingOccurrences(of: token.token, with: token.value)
         }
-        return resolved
+        let mutable = NSMutableString(string: resolved)
+        let fullRange = NSRange(location: 0, length: mutable.length)
+        let matches = Self.textExpanderPositionalArgumentRegex.matches(
+            in: resolved,
+            options: [],
+            range: fullRange
+        )
+        for match in matches.reversed() {
+            guard match.numberOfRanges >= 2 else { continue }
+            let rawIndex = (resolved as NSString).substring(with: match.range(at: 1))
+            guard let index = Int(rawIndex), index > 0 else {
+                mutable.replaceCharacters(in: match.range, with: "")
+                continue
+            }
+            let replacement = index <= argumentValues.count ? argumentValues[index - 1] : ""
+            mutable.replaceCharacters(in: match.range, with: replacement)
+        }
+        return String(mutable)
     }
 
     private func seedStarterTextExpanderSnippetsIfNeeded() {

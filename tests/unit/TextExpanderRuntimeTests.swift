@@ -15,6 +15,22 @@ func runTextExpanderRuntimeUnitChecks() {
                 appFilter: .allowAll,
                 createdAtMs: 10,
                 updatedAtMs: 10
+            ),
+            TextExpanderSnippet(
+                trigger: ":hello",
+                replacement: "hello {{args}}",
+                isEnabled: true,
+                appFilter: .allowAll,
+                createdAtMs: 11,
+                updatedAtMs: 11
+            ),
+            TextExpanderSnippet(
+                trigger: ":meet",
+                replacement: "Hi {{arg1}} from {{arg2}}.",
+                isEnabled: true,
+                appFilter: .allowAll,
+                createdAtMs: 12,
+                updatedAtMs: 12
             )
         ]
     )
@@ -68,6 +84,50 @@ func runTextExpanderRuntimeUnitChecks() {
     monitorService.emit(characters: "g", keyCode: 3, targetAppBundleId: "com.apple.TextEdit")
     monitorService.emit(characters: " ", keyCode: 49, targetAppBundleId: "com.apple.TextEdit")
     assert(runtimePath.textExpanderExpansionCount == 2)
+
+    nowMs += 300
+    monitorService.emit(characters: ":", keyCode: 0, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "h", keyCode: 4, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "e", keyCode: 14, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "l", keyCode: 37, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "l", keyCode: 37, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "o", keyCode: 31, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: " ", keyCode: 49, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "h", keyCode: 4, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "i", keyCode: 34, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "t", keyCode: 17, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "e", keyCode: 14, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "s", keyCode: 1, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "h", keyCode: 4, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: " ", keyCode: 49, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: " ", keyCode: 49, targetAppBundleId: "com.apple.TextEdit")
+    assert(runtimePath.textExpanderExpansionCount == 3)
+    assert(insertionService.insertedValues.last == "hello hitesh ")
+
+    nowMs += 300
+    monitorService.emit(characters: ":", keyCode: 0, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "m", keyCode: 46, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "e", keyCode: 14, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "e", keyCode: 14, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "t", keyCode: 17, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: " ", keyCode: 49, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "h", keyCode: 4, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "i", keyCode: 34, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "t", keyCode: 17, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "e", keyCode: 14, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "s", keyCode: 1, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "h", keyCode: 4, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: " ", keyCode: 49, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "j", keyCode: 38, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "a", keyCode: 0, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "i", keyCode: 34, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "p", keyCode: 35, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "u", keyCode: 32, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: "r", keyCode: 15, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: " ", keyCode: 49, targetAppBundleId: "com.apple.TextEdit")
+    monitorService.emit(characters: " ", keyCode: 49, targetAppBundleId: "com.apple.TextEdit")
+    assert(runtimePath.textExpanderExpansionCount == 4)
+    assert(insertionService.insertedValues.last == "Hi hitesh from jaipur. ")
 
     let burstStart = Date()
     for _ in 0..<5_000 {
