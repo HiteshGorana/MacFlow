@@ -61,12 +61,18 @@ struct FlowApp: App {
     }
 
     var body: some Scene {
-        MenuBarExtra("Flow", systemImage: container.isListening ? "mic.fill" : "mic") {
+        MenuBarExtra {
             StatusMenuView()
                 .environmentObject(container)
                 .frame(width: 320)
                 .padding(12)
                 .preferredColorScheme(preferredColorScheme)
+        } label: {
+            if let statusImage = MenuBarIconProvider.statusImage(isListening: container.isListening) {
+                Image(nsImage: statusImage)
+            } else {
+                Image(systemName: container.isListening ? "mic.fill" : "mic")
+            }
         }
         Settings {
             SettingsRootView()

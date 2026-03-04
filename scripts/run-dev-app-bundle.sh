@@ -9,6 +9,8 @@ APP_DIR="$ROOT_DIR/.build/${APP_NAME}.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
+ICON_NAME="AppIcon"
+ICON_PATH="$ROOT_DIR/assets/icons/${ICON_NAME}.icns"
 
 if [[ "$CONFIGURATION" != "debug" && "$CONFIGURATION" != "release" ]]; then
     echo "Usage: $0 [debug|release]"
@@ -24,9 +26,16 @@ if [[ ! -x "$BIN_PATH" ]]; then
     exit 1
 fi
 
+if [[ ! -f "$ICON_PATH" && -x "$ROOT_DIR/scripts/generate-app-icon.sh" ]]; then
+    "$ROOT_DIR/scripts/generate-app-icon.sh" "$ICON_NAME"
+fi
+
 rm -rf "$APP_DIR"
 mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
+if [[ -f "$ICON_PATH" ]]; then
+    cp "$ICON_PATH" "$RESOURCES_DIR/${ICON_NAME}.icns"
+fi
 
 cat >"$CONTENTS_DIR/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -43,6 +52,8 @@ cat >"$CONTENTS_DIR/Info.plist" <<EOF
     <string>$BUNDLE_ID</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
+    <key>CFBundleIconFile</key>
+    <string>${ICON_NAME}.icns</string>
     <key>CFBundleName</key>
     <string>$APP_NAME</string>
     <key>CFBundlePackageType</key>
