@@ -6,6 +6,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var performanceProfile: PerformanceProfile
     public var holdToTalkEnabled: Bool
     public var partialTranscriptionEnabled: Bool
+    public var adaptiveTriggerCoachingEnabled: Bool
     public var confidenceHighlightingEnabled: Bool
     public var finalTranscriptCommitEnabled: Bool
     public var postInsertUndoEnabled: Bool
@@ -21,6 +22,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         performanceProfile: PerformanceProfile = .balanced,
         holdToTalkEnabled: Bool = true,
         partialTranscriptionEnabled: Bool = true,
+        adaptiveTriggerCoachingEnabled: Bool = true,
         confidenceHighlightingEnabled: Bool = true,
         finalTranscriptCommitEnabled: Bool = true,
         postInsertUndoEnabled: Bool = true,
@@ -35,6 +37,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.performanceProfile = performanceProfile
         self.holdToTalkEnabled = holdToTalkEnabled
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
+        self.adaptiveTriggerCoachingEnabled = adaptiveTriggerCoachingEnabled
         self.confidenceHighlightingEnabled = confidenceHighlightingEnabled
         self.finalTranscriptCommitEnabled = finalTranscriptCommitEnabled
         self.postInsertUndoEnabled = postInsertUndoEnabled
@@ -51,6 +54,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case performanceProfile
         case holdToTalkEnabled
         case partialTranscriptionEnabled
+        case adaptiveTriggerCoachingEnabled
         case confidenceHighlightingEnabled
         case finalTranscriptCommitEnabled
         case postInsertUndoEnabled
@@ -72,6 +76,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.holdToTalkEnabled = try container.decodeIfPresent(Bool.self, forKey: .holdToTalkEnabled) ?? true
         self.partialTranscriptionEnabled =
             try container.decodeIfPresent(Bool.self, forKey: .partialTranscriptionEnabled) ?? true
+        self.adaptiveTriggerCoachingEnabled =
+            try container.decodeIfPresent(Bool.self, forKey: .adaptiveTriggerCoachingEnabled) ?? true
         self.confidenceHighlightingEnabled =
             try container.decodeIfPresent(Bool.self, forKey: .confidenceHighlightingEnabled) ?? true
         self.finalTranscriptCommitEnabled =

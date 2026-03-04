@@ -49,9 +49,10 @@ func runConfigurableSettingsIntegrationChecks() {
     firstPath.setPreferOnDeviceRecognition(false)
     firstPath.setHoldToTalkEnabled(false)
     firstPath.setConfidenceHighlightingEnabled(false)
+    firstPath.setAdaptiveTriggerCoachingEnabled(false)
 
     assert(firstPath.settingsPersistenceState == .saved)
-    assert(firstPath.settingsUpdateCount >= 4)
+    assert(firstPath.settingsUpdateCount >= 5)
 
     let secondSpeech = StubSpeechService(languageCode: "en-US")
     let secondInsertion = StubInsertionService()
@@ -70,6 +71,7 @@ func runConfigurableSettingsIntegrationChecks() {
     assert(secondPath.preferOnDeviceRecognition == false)
     assert(secondPath.holdToTalkEnabled == false)
     assert(secondPath.confidenceHighlightingEnabled == false)
+    assert(secondPath.adaptiveTriggerCoachingEnabled == false)
     assert(secondSpeech.languageCode == "en-IN")
     assert(secondSpeech.prefersOnDeviceRecognition == false)
 

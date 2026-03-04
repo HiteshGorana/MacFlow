@@ -98,6 +98,31 @@ public struct StatusMenuView: View {
                     .accessibilityLabel("Confidence highlighting status")
             }
 
+            if container.adaptiveTriggerCoachingEnabled {
+                Text(adaptiveCoachingStatusText)
+                    .font(.caption2)
+                    .foregroundStyle(adaptiveCoachingStatusColor)
+                    .accessibilityLabel("Adaptive trigger coaching status")
+
+                if let coachingTip = container.adaptiveTriggerCoachingTip {
+                    Text("Tip: \(coachingTip.title)")
+                        .font(.caption2)
+                        .foregroundStyle(.orange)
+                        .accessibilityLabel("Adaptive trigger coaching tip title")
+
+                    Text(coachingTip.recommendedAction)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Adaptive trigger coaching tip action")
+
+                    Button("Dismiss Coaching Tip") {
+                        container.dismissAdaptiveTriggerCoachingTip()
+                    }
+                    .font(.caption)
+                    .accessibilityLabel("Dismiss adaptive trigger coaching tip")
+                }
+            }
+
             Text(finalCommitStatusText)
                 .font(.caption2)
                 .foregroundStyle(finalCommitColor)
@@ -255,6 +280,37 @@ public struct StatusMenuView: View {
         case .active:
             return .blue
         case .success:
+            return .green
+        case .failed:
+            return .red
+        }
+    }
+
+    private var adaptiveCoachingStatusText: String {
+        if let message = container.adaptiveTriggerCoachingMessage, !message.isEmpty {
+            return message
+        }
+        switch container.adaptiveTriggerCoachingState {
+        case .disabled:
+            return "Adaptive trigger coaching disabled."
+        case .monitoring:
+            return "Adaptive trigger coaching monitoring."
+        case .tipAvailable:
+            return "Adaptive trigger coaching tip available."
+        case .resolved:
+            return "Adaptive trigger coaching resolved."
+        case .failed:
+            return "Adaptive trigger coaching unavailable."
+        }
+    }
+
+    private var adaptiveCoachingStatusColor: Color {
+        switch container.adaptiveTriggerCoachingState {
+        case .disabled:
+            return .secondary
+        case .monitoring, .tipAvailable:
+            return .blue
+        case .resolved:
             return .green
         case .failed:
             return .red

@@ -32,6 +32,15 @@ public struct DictationPlaceholderView: View {
             .accessibilityLabel("Enable real-time partial transcription")
 
             Toggle(
+                "Enable Adaptive Trigger Coaching",
+                isOn: Binding(
+                    get: { container.adaptiveTriggerCoachingEnabled },
+                    set: { container.setAdaptiveTriggerCoachingEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Enable adaptive trigger coaching")
+
+            Toggle(
                 "Enable Confidence-Based Highlighting",
                 isOn: Binding(
                     get: { container.confidenceHighlightingEnabled },
@@ -54,6 +63,37 @@ public struct DictationPlaceholderView: View {
 
             Text(statusDescription)
                 .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 6) {
+                StatusPill(title: coachingTitle, tone: coachingTone)
+                    .accessibilityValue(coachingDescription)
+
+                Text(coachingDescription)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Adaptive trigger coaching status")
+
+                if let tip = container.adaptiveTriggerCoachingTip {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(tip.title)
+                            .font(.caption.weight(.semibold))
+                            .accessibilityLabel("Adaptive trigger coaching tip title")
+
+                        Text(tip.recommendedAction)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Adaptive trigger coaching tip action")
+
+                        Button("Dismiss Coaching Tip") {
+                            container.dismissAdaptiveTriggerCoachingTip()
+                        }
+                        .font(.caption)
+                        .accessibilityLabel("Dismiss adaptive trigger coaching tip")
+                    }
+                    .padding(8)
+                    .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                }
+            }
 
             VStack(alignment: .leading, spacing: 6) {
                 StatusPill(title: confidenceTitle, tone: confidenceTone)
@@ -320,6 +360,52 @@ public struct DictationPlaceholderView: View {
             return "Confidence Hints Applied"
         case .failed:
             return "Confidence Hints Unavailable"
+        }
+    }
+
+    private var coachingTitle: String {
+        switch container.adaptiveTriggerCoachingState {
+        case .disabled:
+            return "Trigger Coaching Off"
+        case .monitoring:
+            return "Trigger Coaching Monitoring"
+        case .tipAvailable:
+            return "Trigger Coaching Tip Ready"
+        case .resolved:
+            return "Trigger Coaching Resolved"
+        case .failed:
+            return "Trigger Coaching Failed"
+        }
+    }
+
+    private var coachingTone: StatusPill.Tone {
+        switch container.adaptiveTriggerCoachingState {
+        case .disabled:
+            return .neutral
+        case .monitoring, .tipAvailable:
+            return .active
+        case .resolved:
+            return .success
+        case .failed:
+            return .error
+        }
+    }
+
+    private var coachingDescription: String {
+        if let message = container.adaptiveTriggerCoachingMessage, !message.isEmpty {
+            return message
+        }
+        switch container.adaptiveTriggerCoachingState {
+        case .disabled:
+            return "Adaptive trigger coaching is disabled."
+        case .monitoring:
+            return "Monitoring short failed trigger sessions."
+        case .tipAvailable:
+            return "A coaching tip is available for repeated short failed sessions."
+        case .resolved:
+            return "Trigger pattern has recovered."
+        case .failed:
+            return "Adaptive coaching could not produce a tip for this pattern."
         }
     }
 

@@ -46,6 +46,7 @@ SwiftUI App (macos/App)
   Emits optional word-level confidence spans for low-confidence highlighting.
 - `AudioCaptureService`: manages `AVAudioEngine` taps and deterministic start/stop.
 - `ConfidenceHighlightingResolver`: normalizes confidence metadata, applies low-confidence thresholding, and provides fallback token highlighting when segment metadata is unavailable.
+- `AdaptiveTriggerCoachingResolver`: tracks repeated short failed hold-to-talk sessions and generates contextual coaching tips.
 - `InsertionService`: performs Accessibility insertion and fallback flow.
   Emits insertion status with target-app metadata when available.
   On accessibility failure, transcript is buffered for fallback insert/copy actions.
@@ -76,6 +77,7 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
 10. Final transcript is also committed to local snippet history for recovery/reuse.
     Menu bar reuse path supports one-click snippet copy via local clipboard fallback service.
 11. `dictation.stop` clears recognition/audio resources safely.
+12. Adaptive trigger coaching evaluates short failed sessions and surfaces tips only after threshold breaches.
 
 ## 8. Compatibility Matrix
 - Apple Silicon + macOS 14+: fully supported target.

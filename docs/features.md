@@ -95,10 +95,11 @@ Default mappings in the permissions/error recovery panel:
 Visually mark low-confidence words for fast correction in live partial and final transcript previews.
 Enabled by default with persisted user preference, clear active/success/failure UI states, and protocol metadata (`lowConfidenceSpans`) when available.
 
-## Later (Exploratory)
-
 ### 19. Adaptive Trigger Coaching
-Offer contextual tips when user repeatedly triggers failed short sessions.
+Offer contextual tips when users repeatedly trigger short failed sessions.
+Enabled by default with persisted settings, explicit coaching states (`monitoring`, `tipAvailable`, `resolved`, `failed`), and dismissible in-product guidance.
+
+## Later (Exploratory)
 
 ### 20. Optional Hands-Free Mode
 Provide non-default hands-free dictation mode after v1 reliability goals are met.

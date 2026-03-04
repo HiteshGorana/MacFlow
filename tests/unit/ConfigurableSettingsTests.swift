@@ -85,6 +85,16 @@ func runConfigurableSettingsUnitChecks() {
         assertionFailure("Expected config.update command for confidenceHighlightingEnabled")
     }
 
+    mutablePath.setAdaptiveTriggerCoachingEnabled(false)
+    assert(mutablePath.adaptiveTriggerCoachingEnabled == false)
+    assert(mutableStore.config.adaptiveTriggerCoachingEnabled == false)
+    assert(mutablePath.settingsUpdateCount == 5)
+    if case .configUpdate(let command)? = mutablePath.recentCommands.last {
+        assert(command.patch.adaptiveTriggerCoachingEnabled == false)
+    } else {
+        assertionFailure("Expected config.update command for adaptiveTriggerCoachingEnabled")
+    }
+
     let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
         .appendingPathComponent("flow-configurable-settings-unit-\(UUID().uuidString)", isDirectory: true)
     let fileURL = tempRoot.appendingPathComponent("config.json")
@@ -98,6 +108,7 @@ func runConfigurableSettingsUnitChecks() {
     persistedConfig.preferOnDeviceRecognition = false
     persistedConfig.holdToTalkEnabled = false
     persistedConfig.confidenceHighlightingEnabled = false
+    persistedConfig.adaptiveTriggerCoachingEnabled = false
     fileStoreWrite.config = persistedConfig
 
     do {
@@ -111,6 +122,7 @@ func runConfigurableSettingsUnitChecks() {
     assert(fileStoreRead.config.preferOnDeviceRecognition == false)
     assert(fileStoreRead.config.holdToTalkEnabled == false)
     assert(fileStoreRead.config.confidenceHighlightingEnabled == false)
+    assert(fileStoreRead.config.adaptiveTriggerCoachingEnabled == false)
 
     let failingSpeech = StubSpeechService(languageCode: "en-US")
     let failingPath = AppContainer(

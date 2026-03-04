@@ -15,7 +15,7 @@ Design direction combines:
 
 ## 3. Release Scope
 - `v1`: menu bar app (including recent snippets), floating dictation bar, settings window, onboarding/recovery UX.
-- `v1.1`: quick entry panel, post-insert undo, and confidence-based transcript decoration.
+- `v1.1`: quick entry panel, post-insert undo, confidence-based transcript decoration, and adaptive trigger coaching.
 - `later`: optional hands-free mode.
 
 ## 4. Core UI Surfaces
@@ -58,6 +58,7 @@ Tabs:
 - Show success only after `insertion.result` confirms success.
 - Never silently overwrite selected content.
 - Preserve transcript text on all insertion failures.
+- Adaptive trigger coaching tips should appear only after repeated short failed sessions and remain dismissible.
 - Recovery shortcuts in error surfaces should remain discoverable and consistent:
   - `cmd+shift+e` (`Retry`)
   - `cmd+shift+c` (`Copy Transcript`)

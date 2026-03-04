@@ -23,6 +23,12 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var onDeviceRecognitionMessage: String?
     @Published public private(set) var holdToTalkEnabled: Bool
     @Published public private(set) var partialTranscriptionEnabled: Bool
+    @Published public private(set) var adaptiveTriggerCoachingEnabled: Bool
+    @Published public private(set) var adaptiveTriggerCoachingState: AdaptiveTriggerCoachingState = .monitoring
+    @Published public private(set) var adaptiveTriggerCoachingMessage: String?
+    @Published public private(set) var adaptiveTriggerCoachingTip: AdaptiveTriggerCoachingTip?
+    @Published public private(set) var adaptiveTriggerShortFailureStreak = 0
+    @Published public private(set) var adaptiveTriggerTipDisplayCount = 0
     @Published public private(set) var confidenceHighlightingEnabled: Bool
     @Published public private(set) var confidenceHighlightingState: ConfidenceHighlightingState = .idle
     @Published public private(set) var confidenceHighlightingMessage: String?
@@ -105,6 +111,7 @@ public final class AppContainer: ObservableObject {
     private let maxLatencyHistory = 60
     private let snippetRetentionWindowMs: Int64 = 86_400_000
     private let postInsertUndoWindowMs: Int64 = 5_000
+    private let adaptiveTriggerRules = AdaptiveTriggerCoachingRuleSet.v1
     private let confidenceSpanMinStability = 0.9
     private let performanceBudget = PerformanceBudget.v1
     private var holdToTalkStartedAtMs: Int64?
@@ -148,6 +155,7 @@ public final class AppContainer: ObservableObject {
         self.performanceProfile = configStore.config.performanceProfile
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
+        self.adaptiveTriggerCoachingEnabled = configStore.config.adaptiveTriggerCoachingEnabled
         self.confidenceHighlightingEnabled = configStore.config.confidenceHighlightingEnabled
         self.finalTranscriptCommitEnabled = configStore.config.finalTranscriptCommitEnabled
         self.postInsertUndoEnabled = configStore.config.postInsertUndoEnabled
@@ -163,6 +171,14 @@ public final class AppContainer: ObservableObject {
             streamingService.partialTranscriptHandler = { [weak self] text, stability in
                 self?.handlePartialTranscript(text, stability: stability, confidenceSpans: nil)
             }
+        }
+
+        if adaptiveTriggerCoachingEnabled {
+            adaptiveTriggerCoachingState = .monitoring
+            adaptiveTriggerCoachingMessage = "Monitoring short trigger sessions."
+        } else {
+            adaptiveTriggerCoachingState = .disabled
+            adaptiveTriggerCoachingMessage = "Adaptive trigger coaching is disabled."
         }
 
         confidenceHighlightingState = confidenceHighlightingEnabled ? .idle : .disabled
@@ -237,6 +253,13 @@ public final class AppContainer: ObservableObject {
             sessionState = .listening(sessionId: sessionId)
             dictationStartedAtMs = currentTimestampMs()
             clearPartialTranscriptState(resetLatency: true)
+            if adaptiveTriggerCoachingEnabled, adaptiveTriggerCoachingState != .tipAvailable {
+                adaptiveTriggerCoachingState = .monitoring
+                adaptiveTriggerCoachingMessage = "Monitoring short trigger sessions."
+            } else if !adaptiveTriggerCoachingEnabled {
+                adaptiveTriggerCoachingState = .disabled
+                adaptiveTriggerCoachingMessage = "Adaptive trigger coaching is disabled."
+            }
             if confidenceHighlightingEnabled {
                 confidenceHighlightingState = .active
                 confidenceHighlightingMessage = "Listening for low-confidence words..."
@@ -382,6 +405,12 @@ public final class AppContainer: ObservableObject {
         activeSessionId = nil
         lastCompletedSessionId = sessionId
         sessionState = .completed(sessionId: sessionId)
+
+        updateAdaptiveTriggerCoaching(
+            stopReason: reason,
+            sessionDurationMs: sessionDurationMs,
+            didCaptureTranscript: !finalPartialSnapshot.isEmpty
+        )
 
         if shouldCommitFinalTranscript {
             handleFinalTranscript(
@@ -926,6 +955,44 @@ public final class AppContainer: ObservableObject {
             failureMessage: "Unable to save partial transcription settings.",
             diagnosticsKey: "config.update.partialTranscriptionEnabled:\(isEnabled)"
         )
+    }
+
+    public func setAdaptiveTriggerCoachingEnabled(_ isEnabled: Bool) {
+        adaptiveTriggerCoachingEnabled = isEnabled
+        if !isEnabled {
+            adaptiveTriggerCoachingState = .disabled
+            adaptiveTriggerCoachingMessage = "Adaptive trigger coaching is disabled."
+            adaptiveTriggerCoachingTip = nil
+            adaptiveTriggerShortFailureStreak = 0
+        } else {
+            adaptiveTriggerCoachingState = .monitoring
+            adaptiveTriggerCoachingMessage = "Monitoring short trigger sessions."
+            adaptiveTriggerCoachingTip = nil
+            adaptiveTriggerShortFailureStreak = 0
+        }
+
+        var config = configStore.config
+        config.adaptiveTriggerCoachingEnabled = isEnabled
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(adaptiveTriggerCoachingEnabled: isEnabled),
+            savingMessage: "Saving adaptive trigger coaching settings...",
+            successMessage: "Adaptive trigger coaching settings saved.",
+            failureMessage: "Unable to save adaptive trigger coaching settings.",
+            diagnosticsKey: "config.update.adaptiveTriggerCoachingEnabled:\(isEnabled)"
+        )
+    }
+
+    public func dismissAdaptiveTriggerCoachingTip() {
+        guard adaptiveTriggerCoachingEnabled else { return }
+        guard adaptiveTriggerCoachingTip != nil || adaptiveTriggerCoachingState == .tipAvailable else { return }
+
+        adaptiveTriggerCoachingTip = nil
+        adaptiveTriggerCoachingState = .resolved
+        adaptiveTriggerCoachingMessage = "Coaching tip dismissed. Monitoring will continue."
+        adaptiveTriggerShortFailureStreak = 0
+        diagnosticsService.log(.info("adaptive_trigger.tip.dismissed"))
     }
 
     public func setConfidenceHighlightingEnabled(_ isEnabled: Bool) {
@@ -2198,6 +2265,84 @@ public final class AppContainer: ObservableObject {
             }
             finalizedSessionOrder.removeFirst(overflowCount)
         }
+    }
+
+    private func updateAdaptiveTriggerCoaching(
+        stopReason: DictationStopReason,
+        sessionDurationMs: Int,
+        didCaptureTranscript: Bool
+    ) {
+        guard adaptiveTriggerCoachingEnabled else {
+            adaptiveTriggerCoachingState = .disabled
+            adaptiveTriggerCoachingMessage = "Adaptive trigger coaching is disabled."
+            adaptiveTriggerCoachingTip = nil
+            adaptiveTriggerShortFailureStreak = 0
+            return
+        }
+
+        let isShortSession = sessionDurationMs <= adaptiveTriggerRules.shortSessionThresholdMs
+        let isFailedSession = !didCaptureTranscript || stopReason != .userRelease
+
+        if isShortSession && isFailedSession {
+            adaptiveTriggerShortFailureStreak += 1
+
+            guard adaptiveTriggerShortFailureStreak >= adaptiveTriggerRules.repeatedFailureThreshold else {
+                let remaining = adaptiveTriggerRules.repeatedFailureThreshold - adaptiveTriggerShortFailureStreak
+                adaptiveTriggerCoachingState = .monitoring
+                adaptiveTriggerCoachingTip = nil
+                adaptiveTriggerCoachingMessage =
+                    "Monitoring trigger quality (\(remaining) more short failed session\(remaining == 1 ? "" : "s") before coaching)."
+                diagnosticsService.log(
+                    .info("adaptive_trigger.monitoring.streak=\(adaptiveTriggerShortFailureStreak)")
+                )
+                return
+            }
+
+            guard
+                let tip = AdaptiveTriggerCoachingResolver.resolveTip(
+                    stopReason: stopReason,
+                    didCaptureTranscript: didCaptureTranscript,
+                    shortFailureStreak: adaptiveTriggerShortFailureStreak,
+                    timestampMs: currentTimestampMs()
+                )
+            else {
+                adaptiveTriggerCoachingState = .failed
+                adaptiveTriggerCoachingTip = nil
+                adaptiveTriggerCoachingMessage =
+                    "Unable to generate a coaching tip for this trigger pattern."
+                diagnosticsService.log(.error("adaptive_trigger.tip.unresolved_pattern"))
+                return
+            }
+
+            adaptiveTriggerCoachingState = .tipAvailable
+            adaptiveTriggerCoachingTip = tip
+            adaptiveTriggerCoachingMessage = tip.message
+            adaptiveTriggerTipDisplayCount += 1
+            diagnosticsService.log(
+                .info("adaptive_trigger.tip.\(tip.kind.rawValue):streak=\(adaptiveTriggerShortFailureStreak)")
+            )
+            return
+        }
+
+        if adaptiveTriggerShortFailureStreak > 0
+            || adaptiveTriggerCoachingTip != nil
+            || adaptiveTriggerCoachingState == .failed
+            || adaptiveTriggerCoachingState == .tipAvailable
+        {
+            adaptiveTriggerShortFailureStreak = 0
+            adaptiveTriggerCoachingTip = nil
+            adaptiveTriggerCoachingState = .resolved
+            if stopReason == .userRelease && didCaptureTranscript {
+                adaptiveTriggerCoachingMessage = "Great. Trigger timing looks stable again."
+            } else {
+                adaptiveTriggerCoachingMessage = "Trigger coaching reset after a stable session."
+            }
+            diagnosticsService.log(.info("adaptive_trigger.resolved"))
+            return
+        }
+
+        adaptiveTriggerCoachingState = .monitoring
+        adaptiveTriggerCoachingMessage = "Monitoring short trigger sessions."
     }
 
     private func resolveConfidenceSpans(

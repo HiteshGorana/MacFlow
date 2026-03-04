@@ -44,6 +44,7 @@ Fields:
   - `patch.performanceProfile: balanced | lowLatency | efficiency`
   - `patch.holdToTalkEnabled: Bool?`
   - `patch.partialTranscriptionEnabled: Bool?`
+  - `patch.adaptiveTriggerCoachingEnabled: Bool?`
   - `patch.confidenceHighlightingEnabled: Bool?`
   - `patch.finalTranscriptCommitEnabled: Bool?`
   - `patch.postInsertUndoEnabled: Bool?`

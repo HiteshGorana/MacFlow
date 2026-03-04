@@ -33,6 +33,7 @@ public struct ConfigPatch: Sendable, Equatable {
     public var performanceProfile: PerformanceProfile?
     public var holdToTalkEnabled: Bool?
     public var partialTranscriptionEnabled: Bool?
+    public var adaptiveTriggerCoachingEnabled: Bool?
     public var confidenceHighlightingEnabled: Bool?
     public var finalTranscriptCommitEnabled: Bool?
     public var postInsertUndoEnabled: Bool?
@@ -48,6 +49,7 @@ public struct ConfigPatch: Sendable, Equatable {
         performanceProfile: PerformanceProfile? = nil,
         holdToTalkEnabled: Bool? = nil,
         partialTranscriptionEnabled: Bool? = nil,
+        adaptiveTriggerCoachingEnabled: Bool? = nil,
         confidenceHighlightingEnabled: Bool? = nil,
         finalTranscriptCommitEnabled: Bool? = nil,
         postInsertUndoEnabled: Bool? = nil,
@@ -62,6 +64,7 @@ public struct ConfigPatch: Sendable, Equatable {
         self.performanceProfile = performanceProfile
         self.holdToTalkEnabled = holdToTalkEnabled
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
+        self.adaptiveTriggerCoachingEnabled = adaptiveTriggerCoachingEnabled
         self.confidenceHighlightingEnabled = confidenceHighlightingEnabled
         self.finalTranscriptCommitEnabled = finalTranscriptCommitEnabled
         self.postInsertUndoEnabled = postInsertUndoEnabled
