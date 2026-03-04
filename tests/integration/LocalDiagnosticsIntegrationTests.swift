@@ -76,7 +76,7 @@ func runLocalDiagnosticsIntegrationChecks() {
             fileURL: logURL,
             exportDirectoryURL: exportDirectoryURL
         ),
-        configStore: InMemoryConfigStore()
+        configStore: InMemoryConfigStore(config: .init(developerModeEnabled: true))
     )
 
     _ = SettingsRootView().environmentObject(successPath)

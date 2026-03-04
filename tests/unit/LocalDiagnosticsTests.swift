@@ -106,7 +106,7 @@ func runLocalDiagnosticsUnitChecks() {
             fileURL: logURL,
             exportDirectoryURL: exportDirectoryURL
         ),
-        configStore: InMemoryConfigStore()
+        configStore: InMemoryConfigStore(config: .init(developerModeEnabled: true))
     )
 
     container.handleFinalTranscript("diagnostics should not lose transcript", shouldInsert: false)

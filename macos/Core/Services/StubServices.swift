@@ -239,9 +239,10 @@ public final class StubPermissionService: PermissionService {
     }
 }
 
-public final class LocalDiagnosticsService: DiagnosticsService {
+public final class LocalDiagnosticsService: DiagnosticsService, DiagnosticsRuntimeConfigurableService {
     public private(set) var events: [DiagnosticsEvent] = []
     public private(set) var records: [DiagnosticsRecord] = []
+    public private(set) var isLoggingEnabled: Bool
 
     private let fileURL: URL
     private let exportDirectoryURL: URL
@@ -256,26 +257,33 @@ public final class LocalDiagnosticsService: DiagnosticsService {
         fileURL: URL = LocalDiagnosticsService.defaultLogFileURL(),
         exportDirectoryURL: URL = LocalDiagnosticsService.defaultExportDirectoryURL(),
         retentionDays: Int = 7,
+        loggingEnabled: Bool = true,
+        bootstrapRecords: Bool = true,
         fileManager: FileManager = .default,
         dateProvider: @escaping () -> Date = Date.init
     ) {
         self.fileURL = fileURL
         self.exportDirectoryURL = exportDirectoryURL
         self.retentionDays = max(1, retentionDays)
+        self.isLoggingEnabled = loggingEnabled
         self.fileManager = fileManager
         self.dateProvider = dateProvider
-        self.records = Self.loadRecords(from: fileURL, fileManager: fileManager, decoder: decoder)
+        let shouldBootstrap = loggingEnabled && bootstrapRecords
+        self.records = shouldBootstrap ? Self.loadRecords(from: fileURL, fileManager: fileManager, decoder: decoder) : []
         self.events = records.map(Self.event(from:))
 
         do {
             try ensureParentDirectories()
-            _ = try pruneExpiredRecords()
+            if shouldBootstrap {
+                _ = try pruneExpiredRecords()
+            }
         } catch {
             // Best-effort bootstrap; diagnostics must never block app startup.
         }
     }
 
     public func log(_ event: DiagnosticsEvent) {
+        guard isLoggingEnabled else { return }
         events.append(event)
         let record = Self.record(from: event, timestampMs: nowTimestampMs())
         records.append(record)
@@ -288,6 +296,25 @@ public final class LocalDiagnosticsService: DiagnosticsService {
             try append(record: record)
         } catch {
             // Best-effort write; caller flow should not fail because diagnostics IO failed.
+        }
+    }
+
+    public func setLoggingEnabled(_ isEnabled: Bool) {
+        guard isLoggingEnabled != isEnabled else { return }
+        isLoggingEnabled = isEnabled
+
+        guard isEnabled else {
+            events.removeAll(keepingCapacity: false)
+            records.removeAll(keepingCapacity: false)
+            return
+        }
+
+        records = Self.loadRecords(from: fileURL, fileManager: fileManager, decoder: decoder)
+        events = records.map(Self.event(from:))
+        do {
+            _ = try pruneExpiredRecords()
+        } catch {
+            // Best-effort reload; diagnostics must never block caller flow.
         }
     }
 

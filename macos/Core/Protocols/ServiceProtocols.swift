@@ -94,6 +94,11 @@ public protocol DiagnosticsService: AnyObject {
     func pruneExpiredRecords() throws -> Int
 }
 
+public protocol DiagnosticsRuntimeConfigurableService: AnyObject {
+    var isLoggingEnabled: Bool { get }
+    func setLoggingEnabled(_ isEnabled: Bool)
+}
+
 public protocol PerformanceSamplingService: AnyObject {
     func captureSample(timestampMs: Int64) -> RuntimeResourceSample
 }

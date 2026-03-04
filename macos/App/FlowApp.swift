@@ -14,13 +14,18 @@ struct FlowApp: App {
     init() {
         let speechService = NativeSpeechService()
         let insertionService = NativeInsertionService()
+        let configStore = FileConfigStore()
+        let diagnosticsService = LocalDiagnosticsService(
+            loggingEnabled: configStore.config.developerModeEnabled,
+            bootstrapRecords: configStore.config.developerModeEnabled
+        )
         let appContainer = AppContainer(
             speechService: speechService,
             insertionService: insertionService,
             fallbackInsertionService: insertionService,
             permissionService: NativePermissionService(),
-            diagnosticsService: LocalDiagnosticsService(),
-            configStore: FileConfigStore(),
+            diagnosticsService: diagnosticsService,
+            configStore: configStore,
             textInputMonitorService: NativeTextInputMonitorService(),
             textExpanderStore: FileTextExpanderStore(),
             autoFallbackOnInsertionFailure: true

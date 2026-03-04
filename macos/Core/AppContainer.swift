@@ -281,11 +281,14 @@ public final class AppContainer: ObservableObject {
             confidenceHighlightingMessage = "Confidence-based highlighting is disabled."
         }
 
+        configureDiagnosticsMode(refreshSnapshotOnEnable: false)
         refreshPermissionState()
         applySpeechLanguagePreference()
         applyOnDeviceRecognitionPreference()
         pruneExpiredTranscriptSnippets()
-        refreshDiagnosticsSnapshotInternal(reportFailure: false, successMessage: nil)
+        if diagnosticsCollectionEnabled {
+            refreshDiagnosticsSnapshotInternal(reportFailure: false, successMessage: nil)
+        }
         runPrivacyRetentionMaintenanceInternal(reportFailure: false, successMessageOverride: nil)
         refreshPerformanceBaselineInternal(silentSuccess: true)
         refreshPostInsertUndoState()
@@ -1379,6 +1382,7 @@ public final class AppContainer: ObservableObject {
         var config = configStore.config
         config.developerModeEnabled = isEnabled
         configStore.config = config
+        configureDiagnosticsMode(refreshSnapshotOnEnable: isEnabled)
 
         persistSettingsUpdate(
             patch: ConfigPatch(developerModeEnabled: isEnabled),
@@ -1746,6 +1750,13 @@ public final class AppContainer: ObservableObject {
     }
 
     public func refreshDiagnosticsSnapshot() {
+        guard diagnosticsCollectionEnabled else {
+            diagnosticsOperationState = .idle
+            diagnosticsStatusMessage = "Enable Developer Mode to collect diagnostics."
+            diagnosticsRecords = []
+            diagnosticsLogFilePath = nil
+            return
+        }
         refreshDiagnosticsSnapshotInternal(
             reportFailure: true,
             successMessage: "Diagnostics refreshed."
@@ -1809,6 +1820,11 @@ public final class AppContainer: ObservableObject {
     }
 
     public func exportDiagnostics() {
+        guard diagnosticsCollectionEnabled else {
+            diagnosticsOperationState = .idle
+            diagnosticsStatusMessage = "Enable Developer Mode to export diagnostics."
+            return
+        }
         diagnosticsOperationState = .active
         diagnosticsStatusMessage = "Exporting diagnostics..."
 
@@ -1836,6 +1852,11 @@ public final class AppContainer: ObservableObject {
     }
 
     public func clearDiagnostics() {
+        guard diagnosticsCollectionEnabled else {
+            diagnosticsOperationState = .idle
+            diagnosticsStatusMessage = "Enable Developer Mode to clear diagnostics."
+            return
+        }
         diagnosticsOperationState = .active
         diagnosticsStatusMessage = "Clearing diagnostics..."
 
@@ -2523,6 +2544,36 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    private var diagnosticsCollectionEnabled: Bool {
+        guard let configurable = diagnosticsService as? DiagnosticsRuntimeConfigurableService else {
+            return true
+        }
+        return configurable.isLoggingEnabled
+    }
+
+    private func configureDiagnosticsMode(refreshSnapshotOnEnable: Bool) {
+        guard let configurable = diagnosticsService as? DiagnosticsRuntimeConfigurableService else {
+            return
+        }
+
+        configurable.setLoggingEnabled(developerModeEnabled)
+
+        guard developerModeEnabled else {
+            diagnosticsRecords = []
+            diagnosticsLogFilePath = nil
+            diagnosticsLastExportPath = nil
+            diagnosticsOperationState = .idle
+            diagnosticsStatusMessage = "Diagnostics are paused while Developer Mode is off."
+            return
+        }
+
+        guard refreshSnapshotOnEnable else { return }
+        refreshDiagnosticsSnapshotInternal(
+            reportFailure: false,
+            successMessage: "Developer diagnostics enabled."
+        )
+    }
+
     private func runPrivacyRetentionMaintenanceInternal(
         reportFailure: Bool,
         successMessageOverride: String?
@@ -2532,9 +2583,16 @@ public final class AppContainer: ObservableObject {
 
         do {
             let snippetPruned = pruneExpiredTranscriptSnippets()
-            let diagnosticsPruned = try diagnosticsService.pruneExpiredRecords()
-            diagnosticsRecords = diagnosticsService.recentRecords(limit: 25)
-            diagnosticsLogFilePath = diagnosticsService.logFileURL()?.path
+            let diagnosticsPruned: Int
+            if diagnosticsCollectionEnabled {
+                diagnosticsPruned = try diagnosticsService.pruneExpiredRecords()
+                diagnosticsRecords = diagnosticsService.recentRecords(limit: 25)
+                diagnosticsLogFilePath = diagnosticsService.logFileURL()?.path
+            } else {
+                diagnosticsPruned = 0
+                diagnosticsRecords = []
+                diagnosticsLogFilePath = nil
+            }
             lastSnippetPruneCount = snippetPruned
             lastDiagnosticsPruneCount = diagnosticsPruned
 
