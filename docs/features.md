@@ -86,6 +86,10 @@ Persist user preference in settings and keep transcript history unchanged if und
 
 ### 17. Recovery Keyboard Shortcuts
 Support keyboard actions in failure states (`Retry`, `Copy`, `Open Settings`).
+Default mappings in the permissions/error recovery panel:
+- `Retry Recovery`: `cmd+shift+e`
+- `Copy Transcript`: `cmd+shift+c`
+- `Open Settings`: `cmd+shift+o`
 
 ## Later (Exploratory)
 

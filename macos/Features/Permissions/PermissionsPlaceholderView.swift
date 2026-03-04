@@ -126,6 +126,18 @@ private struct ErrorPipelinePanel: View {
                         }
                         .keyboardShortcut("e", modifiers: [.command, .shift])
                         .accessibilityLabel("Retry recommended recovery action")
+
+                        Button("Copy Transcript") {
+                            _ = container.copyRecoveryTranscriptToClipboard()
+                        }
+                        .keyboardShortcut("c", modifiers: [.command, .shift])
+                        .accessibilityLabel("Copy transcript using recovery shortcut")
+
+                        Button("Open Settings") {
+                            _ = container.openRecoverySettings()
+                        }
+                        .keyboardShortcut("o", modifiers: [.command, .shift])
+                        .accessibilityLabel("Open recovery settings")
                     }
 
                     Button("Dismiss Error") {

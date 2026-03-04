@@ -945,6 +945,54 @@ public final class AppContainer: ObservableObject {
         )
     }
 
+    @discardableResult
+    public func copyRecoveryTranscriptToClipboard() -> Bool {
+        if fallbackBufferText?.isEmpty == false {
+            return performFallbackCopy()
+        }
+
+        let text = lastTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else {
+            fallbackStatusMessage = "No transcript available to copy."
+            return false
+        }
+
+        do {
+            try fallbackInsertionService.copyToClipboard(text: text)
+            fallbackCopyCount += 1
+            fallbackInsertionState = .copied
+            fallbackStatusMessage = "Copied transcript for manual paste."
+            insertionStatusMessage = "Transcript copied for manual paste."
+            diagnosticsService.log(.info("recovery.shortcut.copy.success"))
+            if currentErrorEvent?.recoverable == true {
+                clearError()
+            }
+            return true
+        } catch {
+            fallbackInsertionState = .failed
+            fallbackStatusMessage = "Unable to copy transcript."
+            setError(
+                "Unable to copy transcript for recovery.",
+                sessionId: lastCompletedSessionId,
+                code: FlowErrorCode.insertionFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry copy or paste manually."
+            )
+            diagnosticsService.log(.error("recovery.shortcut.copy.failure"))
+            return false
+        }
+    }
+
+    @discardableResult
+    public func openRecoverySettings() -> Bool {
+        refreshPermissionState()
+        if let missingKind = missingPermissions.first {
+            openPermissionSettings(for: missingKind)
+            return true
+        }
+        return false
+    }
+
     public func setPerformanceProfile(_ profile: PerformanceProfile) {
         guard performanceProfile != profile else { return }
         performanceProfile = profile

@@ -81,7 +81,8 @@ Changes persist across launches.
 1. User opens quick entry panel from keyboard.
 2. User dictates, optionally edits, and inserts.
 3. User can undo most recent insert within 3-5 seconds.
-4. Error states support keyboard shortcuts (`Retry`, `Copy`, `Open Settings`).
+4. Error states support keyboard shortcuts:
+   `cmd+shift+e` (`Retry`), `cmd+shift+c` (`Copy`), `cmd+shift+o` (`Open Settings`).
 
 ## 11. Improvement Backlog (Prioritized)
 1. Smart permission re-prompting only when blocked capability is requested.

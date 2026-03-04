@@ -57,6 +57,10 @@ Tabs:
 - Show success only after `insertion.result` confirms success.
 - Never silently overwrite selected content.
 - Preserve transcript text on all insertion failures.
+- Recovery shortcuts in error surfaces should remain discoverable and consistent:
+  - `cmd+shift+e` (`Retry`)
+  - `cmd+shift+c` (`Copy Transcript`)
+  - `cmd+shift+o` (`Open Settings`)
 
 ## 7. SwiftUI Design System
 - Typography: SF Pro Text/Display with macOS-native scaling behavior.
