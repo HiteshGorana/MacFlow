@@ -8,6 +8,15 @@ public final class NativeInsertionService:
     TargetedInsertionService,
     FallbackInsertionService
 {
+    private static let pastePreferredBundleIDs: Set<String> = [
+        "com.apple.terminal",
+        "com.googlecode.iterm2",
+        "dev.warp.warp-stable",
+        "com.github.wez.wezterm",
+        "net.kovidgoyal.kitty",
+        "io.alacritty"
+    ]
+
     public init() {}
 
     public func insert(text: String) throws {
@@ -17,8 +26,14 @@ public final class NativeInsertionService:
     public func insert(text: String, targetAppBundleId: String?) throws {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        let resolvedTargetBundleId = resolvedTargetBundleId(preferred: targetAppBundleId)
 
-        guard try insertViaFocusedElement(trimmed, targetAppBundleId: targetAppBundleId) else {
+        if Self.prefersPasteInsertion(for: resolvedTargetBundleId) {
+            try insertUsingFallback(text: trimmed, targetAppBundleId: resolvedTargetBundleId)
+            return
+        }
+
+        guard try insertViaFocusedElement(trimmed, targetAppBundleId: resolvedTargetBundleId) else {
             throw FlowBootstrapError.insertionUnavailable
         }
     }
@@ -46,6 +61,11 @@ public final class NativeInsertionService:
         guard sendShortcut(keyCode: 6, modifiers: .maskCommand, to: targetAppBundleId) else {
             throw FlowBootstrapError.insertionUnavailable
         }
+    }
+
+    public static func prefersPasteInsertion(for targetAppBundleId: String?) -> Bool {
+        guard let targetAppBundleId else { return false }
+        return pastePreferredBundleIDs.contains(targetAppBundleId.lowercased())
     }
 
     private func insertViaFocusedElement(_ text: String, targetAppBundleId: String?) throws -> Bool {
@@ -158,6 +178,13 @@ public final class NativeInsertionService:
         sendShortcut(keyCode: 9, modifiers: .maskCommand, to: targetAppBundleId)
     }
 
+    private func resolvedTargetBundleId(preferred targetAppBundleId: String?) -> String? {
+        if let targetAppBundleId, !targetAppBundleId.isEmpty {
+            return targetAppBundleId
+        }
+        return NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    }
+
     private func sendShortcut(
         keyCode: CGKeyCode,
         modifiers: CGEventFlags,
@@ -166,7 +193,11 @@ public final class NativeInsertionService:
         if let targetAppBundleId,
             let targetApp = NSRunningApplication.runningApplications(withBundleIdentifier: targetAppBundleId).first
         {
-            targetApp.activate(options: [])
+            if !targetApp.isActive {
+                targetApp.activate(options: [])
+                // Give activation a brief moment so shortcut events target the expected app.
+                usleep(40_000)
+            }
         }
 
         guard let source = CGEventSource(stateID: .combinedSessionState),
