@@ -171,6 +171,11 @@ public final class AppContainer: ObservableObject {
     private let performanceBudget = PerformanceBudget.v1
     private let waveformSampleCount = 11
     private let waveformIdleLevel = 0.1
+    private let minimumUserReleaseTailCaptureDelayMs = 260
+    private let maximumUserReleaseTailCaptureDelayMs = 420
+    private let highInputTailCaptureThreshold = 0.12
+    private let highInputTailCaptureBonusMs = 120
+    private let trailingWordTailCaptureBonusMs = 40
     private let holdToTalkFinalizingMinimumVisibleMs: Int64 = 320
     private let dictationRequiredPermissions: Set<PermissionKind> = [
         .microphone,
@@ -457,6 +462,7 @@ public final class AppContainer: ObservableObject {
             let captureConfig = speechService as? DictationStopTailCaptureConfigurableSpeechService,
             captureConfig.stopTailCaptureDelayMs > 0
         {
+            let holdStopDelayMs = userReleaseTailCaptureDelayMs(baseDelayMs: captureConfig.stopTailCaptureDelayMs)
             pendingHoldToTalkStopWorkItem?.cancel()
             let workItem = DispatchWorkItem { [weak self] in
                 guard let self else { return }
@@ -466,9 +472,10 @@ public final class AppContainer: ObservableObject {
             }
             pendingHoldToTalkStopWorkItem = workItem
             DispatchQueue.main.asyncAfter(
-                deadline: .now() + .milliseconds(captureConfig.stopTailCaptureDelayMs),
+                deadline: .now() + .milliseconds(holdStopDelayMs),
                 execute: workItem
             )
+            diagnosticsService.log(.info("dictation.stop.tail_capture_delay_ms=\(holdStopDelayMs)"))
             return
         }
         stopDictation(reason: reason)
@@ -3380,6 +3387,26 @@ public final class AppContainer: ObservableObject {
         let clamped = min(max(inputLevel, 0), 1)
         let curved = pow(clamped, 0.68)
         return max(waveformIdleLevel, min(1, curved))
+    }
+
+    private func userReleaseTailCaptureDelayMs(baseDelayMs: Int) -> Int {
+        var delayMs = max(baseDelayMs, minimumUserReleaseTailCaptureDelayMs)
+
+        let clampedInputLevel = min(max(inputAudioLevel, 0), 1)
+        if clampedInputLevel > highInputTailCaptureThreshold {
+            let range = max(0.0001, 1 - highInputTailCaptureThreshold)
+            let normalizedLevel = (clampedInputLevel - highInputTailCaptureThreshold) / range
+            delayMs += Int((Double(highInputTailCaptureBonusMs) * normalizedLevel).rounded())
+        }
+
+        let trailingTranscript = partialTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let lastCharacter = trailingTranscript.last,
+            !".!?…".contains(lastCharacter)
+        {
+            delayMs += trailingWordTailCaptureBonusMs
+        }
+
+        return min(maximumUserReleaseTailCaptureDelayMs, delayMs)
     }
 
     private func showHoldToTalkFinalizingWaveform() {

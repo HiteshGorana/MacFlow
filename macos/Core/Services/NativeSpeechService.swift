@@ -21,17 +21,19 @@ public final class NativeSpeechService:
     }
 
     public let storesRawAudioByDefault = false
-    public let stopTailCaptureDelayMs = 200
+    public let stopTailCaptureDelayMs = 260
     public private(set) var prefersOnDeviceRecognition: Bool = true
     public private(set) var languageCode: String
 
     private let audioEngine = AVAudioEngine()
+    private let stopFinalResultSettleIntervalSeconds = 0.18
     private let inputLevelFloorDb = -55.0
     private let minInputLevelDispatchInterval = 1.0 / 20.0
     private let minInputLevelDeltaForDispatch = 0.02
     private var recognizer: SFSpeechRecognizer?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
+    private var isStopping = false
     private var smoothedInputLevel = 0.0
     private var lastInputLevelDispatchedAtUptime = 0.0
     private var lastDispatchedInputLevel = -1.0
@@ -77,6 +79,7 @@ public final class NativeSpeechService:
         smoothedInputLevel = 0
         lastInputLevelDispatchedAtUptime = 0
         lastDispatchedInputLevel = -1
+        isStopping = false
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
             guard let self else { return }
             self.recognitionRequest?.append(buffer)
@@ -108,24 +111,44 @@ public final class NativeSpeechService:
             }
 
             if error != nil {
-                self.stopDictation()
+                if !self.isStopping {
+                    self.stopDictation()
+                }
             }
         }
     }
 
     public func stopDictation() {
+        guard !isStopping else { return }
+        isStopping = true
+
+        let task = recognitionTask
         if audioEngine.isRunning {
             audioEngine.stop()
         }
         audioEngine.inputNode.removeTap(onBus: 0)
         recognitionRequest?.endAudio()
-        recognitionTask?.cancel()
+        task?.finish()
+        waitForTrailingRecognitionResult()
+        task?.cancel()
         recognitionTask = nil
         recognitionRequest = nil
+        isStopping = false
         smoothedInputLevel = 0
         lastInputLevelDispatchedAtUptime = 0
         lastDispatchedInputLevel = -1
         dispatchInputAudioLevelToMain(0)
+    }
+
+    private func waitForTrailingRecognitionResult() {
+        let stopAt = Date().addingTimeInterval(stopFinalResultSettleIntervalSeconds)
+        while Date() < stopAt {
+            if Thread.isMainThread {
+                _ = RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.01))
+            } else {
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+        }
     }
 
     private func emitInputAudioLevel(from buffer: AVAudioPCMBuffer) {
