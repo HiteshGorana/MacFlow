@@ -169,3 +169,129 @@ struct TextExpanderSnippetEditorView: View {
         return nil
     }
 }
+
+struct SpokenSnippetEditorView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    let snippet: SpokenSnippet?
+    let existingSnippets: [SpokenSnippet]
+    let onSave: (
+        _ triggerPhrase: String,
+        _ expandedText: String,
+        _ isEnabled: Bool,
+        _ snippetId: UUID?
+    ) -> Bool
+
+    @State private var triggerPhrase: String
+    @State private var expandedText: String
+    @State private var isEnabled: Bool
+
+    init(
+        snippet: SpokenSnippet?,
+        existingSnippets: [SpokenSnippet],
+        onSave: @escaping (
+            _ triggerPhrase: String,
+            _ expandedText: String,
+            _ isEnabled: Bool,
+            _ snippetId: UUID?
+        ) -> Bool
+    ) {
+        self.snippet = snippet
+        self.existingSnippets = existingSnippets
+        self.onSave = onSave
+        _triggerPhrase = State(initialValue: snippet?.triggerPhrase ?? "")
+        _expandedText = State(initialValue: snippet?.expandedText ?? "")
+        _isEnabled = State(initialValue: snippet?.isEnabled ?? true)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(snippet == nil ? "New Spoken Snippet" : "Edit Spoken Snippet")
+                .font(.title3.bold())
+
+            TextField("Trigger phrase (example: my flow referral)", text: $triggerPhrase)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Spoken snippet trigger phrase")
+
+            Toggle("Spoken Snippet Enabled", isOn: $isEnabled)
+                .accessibilityLabel("Spoken snippet enabled")
+
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Expanded Text")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $expandedText)
+                    .font(.body)
+                    .frame(minHeight: 130)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .strokeBorder(Color.secondary.opacity(0.25))
+                    )
+                Text("When the spoken trigger is detected in final transcript, this full text is inserted.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let validationError {
+                Text(validationError)
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            }
+
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+                Button("Cancel") {
+                    dismiss()
+                }
+                Button(snippet == nil ? "Create Spoken Snippet" : "Save Changes") {
+                    let didSave = onSave(
+                        normalizedTriggerPhrase,
+                        normalizedExpandedText,
+                        isEnabled,
+                        snippet?.id
+                    )
+                    if didSave {
+                        dismiss()
+                    }
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(validationError != nil)
+            }
+            .padding(.top, 4)
+        }
+        .padding(16)
+        .frame(minWidth: 540, minHeight: 360, alignment: .topLeading)
+    }
+
+    private var normalizedTriggerPhrase: String {
+        SpokenSnippet.normalizeTriggerPhrase(triggerPhrase)
+    }
+
+    private var normalizedExpandedText: String {
+        expandedText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var validationError: String? {
+        if normalizedTriggerPhrase.isEmpty {
+            return "Trigger phrase is required."
+        }
+        if normalizedExpandedText.isEmpty {
+            return "Expanded text is required."
+        }
+        if normalizedTriggerPhrase.count > 128 {
+            return "Trigger phrase must be 128 characters or fewer."
+        }
+
+        let duplicate = existingSnippets.contains { existing in
+            if let snippetId = snippet?.id, existing.id == snippetId {
+                return false
+            }
+            return existing.normalizedTriggerPhrase == normalizedTriggerPhrase
+        }
+        if duplicate {
+            return "Trigger phrase already exists."
+        }
+
+        return nil
+    }
+}

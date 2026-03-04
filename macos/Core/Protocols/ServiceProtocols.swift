@@ -119,3 +119,8 @@ public protocol TextExpanderStore: AnyObject {
     var snippets: [TextExpanderSnippet] { get set }
     func save() throws
 }
+
+public protocol SpokenSnippetStore: AnyObject {
+    var snippets: [SpokenSnippet] { get set }
+    func save() throws
+}

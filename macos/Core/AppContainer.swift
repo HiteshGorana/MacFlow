@@ -66,6 +66,12 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var textExpanderExpansionCount = 0
     @Published public private(set) var textExpanderLastExpansionLatencyMs: Int?
     @Published public private(set) var textExpanderLastExpandedTrigger: String?
+    @Published public private(set) var spokenSnippetsEnabled: Bool
+    @Published public private(set) var spokenSnippets: [SpokenSnippet] = []
+    @Published public private(set) var spokenSnippetStatusMessage: String?
+    @Published public private(set) var spokenSnippetExpansionCount = 0
+    @Published public private(set) var spokenSnippetLastExpansionLatencyMs: Int?
+    @Published public private(set) var spokenSnippetLastMatchedTriggers: [String] = []
     @Published public private(set) var accessibilityInsertionEnabled: Bool
     @Published public private(set) var fallbackInsertionEnabled: Bool
     @Published public private(set) var insertionState: InsertionExecutionState = .idle
@@ -128,6 +134,8 @@ public final class AppContainer: ObservableObject {
     public let textInputMonitorService: TextInputMonitorService
     public let textExpanderStore: TextExpanderStore
     public let textExpansionEngine: TextExpansionEngine
+    public let spokenSnippetStore: SpokenSnippetStore
+    public let spokenSnippetExpansionEngine: SpokenSnippetExpansionEngine
     private let maxProtocolHistory = 50
     private let maxErrorHistory = 50
     private let maxRecentSnippetHistory = 3
@@ -213,6 +221,8 @@ public final class AppContainer: ObservableObject {
         textInputMonitorService: TextInputMonitorService = StubTextInputMonitorService(),
         textExpanderStore: TextExpanderStore = InMemoryTextExpanderStore(),
         textExpansionEngine: TextExpansionEngine = TextExpansionEngine(),
+        spokenSnippetStore: SpokenSnippetStore = InMemorySpokenSnippetStore(),
+        spokenSnippetExpansionEngine: SpokenSnippetExpansionEngine = SpokenSnippetExpansionEngine(),
         autoFallbackOnInsertionFailure: Bool = false,
         timestampProvider: @escaping () -> Int64 = {
             Int64(Date().timeIntervalSince1970 * 1000)
@@ -228,6 +238,8 @@ public final class AppContainer: ObservableObject {
         self.textInputMonitorService = textInputMonitorService
         self.textExpanderStore = textExpanderStore
         self.textExpansionEngine = textExpansionEngine
+        self.spokenSnippetStore = spokenSnippetStore
+        self.spokenSnippetExpansionEngine = spokenSnippetExpansionEngine
         self.autoFallbackOnInsertionFailure = autoFallbackOnInsertionFailure
         self.timestampProvider = timestampProvider
         self.appearanceMode = configStore.config.appearanceMode
@@ -246,6 +258,8 @@ public final class AppContainer: ObservableObject {
         self.quickEntryPanelEnabled = configStore.config.quickEntryPanelEnabled
         self.textExpanderEnabled = configStore.config.textExpanderEnabled
         self.textExpanderSnippets = textExpanderStore.snippets.sorted(by: Self.snippetSortOrder)
+        self.spokenSnippetsEnabled = configStore.config.spokenSnippetsEnabled
+        self.spokenSnippets = spokenSnippetStore.snippets.sorted(by: Self.spokenSnippetSortOrder)
         self.accessibilityInsertionEnabled = configStore.config.accessibilityInsertionEnabled
         self.fallbackInsertionEnabled = configStore.config.fallbackInsertionEnabled
 
@@ -302,6 +316,7 @@ public final class AppContainer: ObservableObject {
         refreshPostInsertUndoState()
         resetWaveformState()
         refreshTextExpanderRuntimeState()
+        refreshSpokenSnippetStatusMessage()
     }
 
     deinit {
@@ -856,6 +871,154 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    public func setSpokenSnippetsEnabled(_ isEnabled: Bool) {
+        guard spokenSnippetsEnabled != isEnabled else { return }
+        spokenSnippetsEnabled = isEnabled
+        refreshSpokenSnippetStatusMessage()
+
+        var config = configStore.config
+        config.spokenSnippetsEnabled = isEnabled
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(spokenSnippetsEnabled: isEnabled),
+            savingMessage: "Saving Spoken Snippets settings...",
+            successMessage: "Spoken Snippets settings saved.",
+            failureMessage: "Unable to save Spoken Snippets settings.",
+            diagnosticsKey: "config.update.spokenSnippetsEnabled:\(isEnabled)"
+        )
+    }
+
+    public func createSpokenSnippet(
+        triggerPhrase: String,
+        expandedText: String,
+        isEnabled: Bool = true
+    ) -> Bool {
+        let normalizedTriggerPhrase = normalizedSpokenSnippetTriggerPhrase(triggerPhrase)
+        let normalizedExpandedText = normalizedSpokenSnippetExpandedText(expandedText)
+        guard isValidSpokenSnippetTriggerPhrase(normalizedTriggerPhrase) else {
+            spokenSnippetStatusMessage = "Spoken trigger phrase cannot be empty."
+            return false
+        }
+        guard !normalizedExpandedText.isEmpty else {
+            spokenSnippetStatusMessage = "Expanded text cannot be empty."
+            return false
+        }
+        guard !spokenSnippetTriggerExists(normalizedTriggerPhrase, excluding: nil) else {
+            spokenSnippetStatusMessage = "Spoken trigger phrase already exists."
+            return false
+        }
+
+        let timestampMs = currentTimestampMs()
+        let snippet = SpokenSnippet(
+            triggerPhrase: normalizedTriggerPhrase,
+            expandedText: normalizedExpandedText,
+            isEnabled: isEnabled,
+            createdAtMs: timestampMs,
+            updatedAtMs: timestampMs
+        )
+        spokenSnippets.append(snippet)
+        spokenSnippets.sort(by: Self.spokenSnippetSortOrder)
+
+        let saved = persistSpokenSnippets(
+            savingMessage: "Saving spoken snippet...",
+            successMessage: "Spoken snippet added.",
+            failureMessage: "Unable to save spoken snippet."
+        )
+        refreshSpokenSnippetStatusMessage()
+        return saved
+    }
+
+    public func updateSpokenSnippet(_ snippet: SpokenSnippet) -> Bool {
+        let normalizedTriggerPhrase = normalizedSpokenSnippetTriggerPhrase(snippet.triggerPhrase)
+        let normalizedExpandedText = normalizedSpokenSnippetExpandedText(snippet.expandedText)
+        guard isValidSpokenSnippetTriggerPhrase(normalizedTriggerPhrase) else {
+            spokenSnippetStatusMessage = "Spoken trigger phrase cannot be empty."
+            return false
+        }
+        guard !normalizedExpandedText.isEmpty else {
+            spokenSnippetStatusMessage = "Expanded text cannot be empty."
+            return false
+        }
+        guard !spokenSnippetTriggerExists(normalizedTriggerPhrase, excluding: snippet.id) else {
+            spokenSnippetStatusMessage = "Spoken trigger phrase already exists."
+            return false
+        }
+        guard let index = spokenSnippets.firstIndex(where: { $0.id == snippet.id }) else {
+            spokenSnippetStatusMessage = "Spoken snippet no longer exists."
+            return false
+        }
+
+        var updated = snippet
+        updated.triggerPhrase = normalizedTriggerPhrase
+        updated.expandedText = normalizedExpandedText
+        updated.updatedAtMs = currentTimestampMs()
+        spokenSnippets[index] = updated
+        spokenSnippets.sort(by: Self.spokenSnippetSortOrder)
+
+        let saved = persistSpokenSnippets(
+            savingMessage: "Saving spoken snippet updates...",
+            successMessage: "Spoken snippet updated.",
+            failureMessage: "Unable to update spoken snippet."
+        )
+        refreshSpokenSnippetStatusMessage()
+        return saved
+    }
+
+    public func deleteSpokenSnippet(id: UUID) -> Bool {
+        let beforeCount = spokenSnippets.count
+        spokenSnippets.removeAll { $0.id == id }
+        guard spokenSnippets.count != beforeCount else {
+            spokenSnippetStatusMessage = "Spoken snippet no longer exists."
+            return false
+        }
+
+        let saved = persistSpokenSnippets(
+            savingMessage: "Removing spoken snippet...",
+            successMessage: "Spoken snippet removed.",
+            failureMessage: "Unable to remove spoken snippet."
+        )
+        refreshSpokenSnippetStatusMessage()
+        return saved
+    }
+
+    public func setSpokenSnippetEnabled(id: UUID, isEnabled: Bool) -> Bool {
+        guard let index = spokenSnippets.firstIndex(where: { $0.id == id }) else {
+            spokenSnippetStatusMessage = "Spoken snippet no longer exists."
+            return false
+        }
+        guard spokenSnippets[index].isEnabled != isEnabled else { return true }
+        spokenSnippets[index].isEnabled = isEnabled
+        spokenSnippets[index].updatedAtMs = currentTimestampMs()
+
+        let saved = persistSpokenSnippets(
+            savingMessage: "Saving spoken snippet status...",
+            successMessage: "Spoken snippet status updated.",
+            failureMessage: "Unable to update spoken snippet status."
+        )
+        refreshSpokenSnippetStatusMessage()
+        return saved
+    }
+
+    public func spokenSnippetTriggerExists(_ triggerPhrase: String, excluding snippetId: UUID?) -> Bool {
+        let normalized = normalizedSpokenSnippetTriggerPhrase(triggerPhrase).lowercased()
+        guard !normalized.isEmpty else { return false }
+        return spokenSnippets.contains { snippet in
+            if let snippetId, snippet.id == snippetId {
+                return false
+            }
+            return snippet.normalizedTriggerPhrase == normalized
+        }
+    }
+
+    public func previewSpokenSnippetExpansion(_ inputText: String) -> SpokenSnippetExpansionResult {
+        let candidateSnippets = spokenSnippets.filter(\.isEnabled)
+        return spokenSnippetExpansionEngine.expand(
+            in: inputText,
+            snippets: candidateSnippets
+        )
+    }
+
     public func setQuickEntryDraftText(_ text: String) {
         quickEntryDraftText = text
         if quickEntryPanelState == .success {
@@ -1098,13 +1261,23 @@ public final class AppContainer: ObservableObject {
         shouldInsert: Bool = true,
         isAutoCommit: Bool = false
     ) {
-        let normalizedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !normalizedText.isEmpty else {
+        let normalizedInputText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedInputText.isEmpty else {
             finalTranscriptCommitState = .idle
             finalTranscriptCommitMessage = "No final transcript captured."
             hideHoldToTalkFinalizingWaveform()
             clearPartialTranscriptState(resetLatency: false)
             diagnosticsService.log(.info("transcript.final.skipped_empty"))
+            return
+        }
+        let expandedTranscript = applySpokenSnippetExpansionIfNeeded(to: normalizedInputText)
+        let normalizedText = expandedTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedText.isEmpty else {
+            finalTranscriptCommitState = .idle
+            finalTranscriptCommitMessage = "No final transcript captured."
+            hideHoldToTalkFinalizingWaveform()
+            clearPartialTranscriptState(resetLatency: false)
+            diagnosticsService.log(.info("transcript.final.skipped_empty_after_spoken_snippet_expansion"))
             return
         }
 
@@ -2141,6 +2314,115 @@ public final class AppContainer: ObservableObject {
             diagnosticsService.log(.error("text_expander.snippets.save_failed"))
             return false
         }
+    }
+
+    private func persistSpokenSnippets(
+        savingMessage: String,
+        successMessage: String,
+        failureMessage: String
+    ) -> Bool {
+        markSettingsSaving(savingMessage)
+        do {
+            spokenSnippetStore.snippets = spokenSnippets
+            try spokenSnippetStore.save()
+            markSettingsSaved(successMessage)
+            diagnosticsService.log(.info("spoken_snippets.saved:\(spokenSnippets.count)"))
+            return true
+        } catch {
+            markSettingsFailed(failureMessage)
+            setError(
+                failureMessage,
+                sessionId: nil,
+                code: FlowErrorCode.configSaveFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry after checking local storage permissions."
+            )
+            diagnosticsService.log(.error("spoken_snippets.save_failed"))
+            return false
+        }
+    }
+
+    private func normalizedSpokenSnippetTriggerPhrase(_ triggerPhrase: String) -> String {
+        SpokenSnippet.normalizeTriggerPhrase(triggerPhrase)
+    }
+
+    private func normalizedSpokenSnippetExpandedText(_ expandedText: String) -> String {
+        expandedText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func isValidSpokenSnippetTriggerPhrase(_ triggerPhrase: String) -> Bool {
+        !triggerPhrase.isEmpty && triggerPhrase.count <= 128
+    }
+
+    private func refreshSpokenSnippetStatusMessage() {
+        if !spokenSnippetsEnabled {
+            spokenSnippetStatusMessage = "Spoken Snippets are disabled."
+            return
+        }
+
+        if spokenSnippets.isEmpty {
+            spokenSnippetStatusMessage = "Create a spoken snippet to enable trigger expansion."
+            return
+        }
+
+        let enabledCount = spokenSnippets.filter(\.isEnabled).count
+        if enabledCount == 0 {
+            spokenSnippetStatusMessage = "Enable at least one spoken snippet."
+            return
+        }
+
+        spokenSnippetStatusMessage = "Ready with \(enabledCount) spoken snippet\(enabledCount == 1 ? "" : "s")."
+    }
+
+    private static func spokenSnippetSortOrder(lhs: SpokenSnippet, rhs: SpokenSnippet) -> Bool {
+        if lhs.isEnabled != rhs.isEnabled {
+            return lhs.isEnabled && !rhs.isEnabled
+        }
+        if lhs.normalizedTriggerPhrase != rhs.normalizedTriggerPhrase {
+            return lhs.normalizedTriggerPhrase < rhs.normalizedTriggerPhrase
+        }
+        return lhs.createdAtMs < rhs.createdAtMs
+    }
+
+    private func applySpokenSnippetExpansionIfNeeded(to transcript: String) -> String {
+        guard spokenSnippetsEnabled else {
+            spokenSnippetLastMatchedTriggers = []
+            spokenSnippetLastExpansionLatencyMs = nil
+            refreshSpokenSnippetStatusMessage()
+            return transcript
+        }
+
+        let activeSnippets = spokenSnippets.filter(\.isEnabled)
+        guard !activeSnippets.isEmpty else {
+            spokenSnippetLastMatchedTriggers = []
+            spokenSnippetLastExpansionLatencyMs = nil
+            refreshSpokenSnippetStatusMessage()
+            return transcript
+        }
+
+        let result = spokenSnippetExpansionEngine.expand(in: transcript, snippets: activeSnippets)
+        spokenSnippetLastExpansionLatencyMs = result.elapsedMs
+
+        if result.didExpand {
+            spokenSnippetExpansionCount += result.matches.count
+            spokenSnippetLastMatchedTriggers = result.matchedTriggerPhrases
+            spokenSnippetStatusMessage =
+                "Expanded \(result.matches.count) spoken snippet\(result.matches.count == 1 ? "" : "s")."
+            let matchedIds = result.matches.map { $0.snippetId.uuidString }.joined(separator: ",")
+            diagnosticsService.log(
+                .info(
+                    "spoken_snippets.expand.applied:count=\(result.matches.count):elapsed_ms=\(result.elapsedMs):ids=\(matchedIds)"
+                )
+            )
+        } else {
+            spokenSnippetLastMatchedTriggers = []
+            spokenSnippetStatusMessage = "No spoken snippet match in final transcript."
+            diagnosticsService.log(
+                .info("spoken_snippets.expand.skipped:elapsed_ms=\(result.elapsedMs)")
+            )
+        }
+
+        return result.text
     }
 
     private func normalizedTextExpanderTrigger(_ trigger: String) -> String {

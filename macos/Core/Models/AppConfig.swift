@@ -18,6 +18,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var fallbackInsertionEnabled: Bool
     public var quickEntryPanelEnabled: Bool
     public var textExpanderEnabled: Bool
+    public var spokenSnippetsEnabled: Bool
     public var enforceSingleSession: Bool
     public var didCompletePermissionOnboarding: Bool
 
@@ -39,6 +40,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         fallbackInsertionEnabled: Bool = true,
         quickEntryPanelEnabled: Bool = true,
         textExpanderEnabled: Bool = false,
+        spokenSnippetsEnabled: Bool = true,
         enforceSingleSession: Bool = true,
         didCompletePermissionOnboarding: Bool = false
     ) {
@@ -59,6 +61,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.fallbackInsertionEnabled = fallbackInsertionEnabled
         self.quickEntryPanelEnabled = quickEntryPanelEnabled
         self.textExpanderEnabled = textExpanderEnabled
+        self.spokenSnippetsEnabled = spokenSnippetsEnabled
         self.enforceSingleSession = enforceSingleSession
         self.didCompletePermissionOnboarding = didCompletePermissionOnboarding
     }
@@ -81,6 +84,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case fallbackInsertionEnabled
         case quickEntryPanelEnabled
         case textExpanderEnabled
+        case spokenSnippetsEnabled
         case enforceSingleSession
         case didCompletePermissionOnboarding
     }
@@ -112,6 +116,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.fallbackInsertionEnabled = try container.decodeIfPresent(Bool.self, forKey: .fallbackInsertionEnabled) ?? true
         self.quickEntryPanelEnabled = try container.decodeIfPresent(Bool.self, forKey: .quickEntryPanelEnabled) ?? true
         self.textExpanderEnabled = try container.decodeIfPresent(Bool.self, forKey: .textExpanderEnabled) ?? false
+        self.spokenSnippetsEnabled = try container.decodeIfPresent(Bool.self, forKey: .spokenSnippetsEnabled) ?? true
         self.enforceSingleSession = try container.decodeIfPresent(Bool.self, forKey: .enforceSingleSession) ?? true
         self.didCompletePermissionOnboarding =
             try container.decodeIfPresent(Bool.self, forKey: .didCompletePermissionOnboarding) ?? false

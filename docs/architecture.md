@@ -57,6 +57,8 @@ SwiftUI App (macos/App)
 - `TextInputMonitorService`: captures global key-down input for local trigger matching when Text Expander is enabled.
 - `TextExpansionEngine`: resolves trigger matches with app-filter and boundary validation.
 - `TextExpanderStore`: persists snippet definitions locally (`~/Library/Application Support/Flow/state/text-expander.json`).
+- `SpokenSnippetExpansionEngine`: resolves spoken phrase matches on final transcript text with normalization, boundary checks, and overlap handling.
+- `SpokenSnippetStore`: persists spoken snippet definitions locally (`~/Library/Application Support/Flow/state/spoken-snippets.json`).
 - `ConfigStore`: persists user settings and runtime defaults.
   File-backed store path: `~/Library/Application Support/Flow/state/config.json`.
   Settings updates surface UI persistence states (`saving`, `saved`, `failed`) and apply at runtime when supported.
@@ -77,13 +79,14 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
 5. `SpeechRecognizerService` starts recognition with partial results enabled.
 6. `transcript.partial` updates UI in near real time and may include low-confidence spans.
 7. On stop/release, recognition finalizes and emits `transcript.final` with optional low-confidence spans.
-8. `InsertionService` writes into focused target and emits `insertion.result` when insertion is requested.
-9. Successful insertion arms a 5-second undo window for the most recent inserted text.
-10. Final transcript is also committed to local snippet history for recovery/reuse.
+8. Final transcript passes through Spoken Snippets expansion (when enabled) before insertion.
+9. `InsertionService` writes into focused target and emits `insertion.result` when insertion is requested.
+10. Successful insertion arms a 5-second undo window for the most recent inserted text.
+11. Final transcript is also committed to local snippet history for recovery/reuse.
     Menu bar reuse path supports one-click snippet copy via local clipboard fallback service.
-11. `dictation.stop` clears recognition/audio resources safely.
-12. Adaptive trigger coaching evaluates short failed sessions and surfaces tips only after threshold breaches.
-13. Optional hands-free mode reuses the global trigger as a start/stop toggle when enabled.
+12. `dictation.stop` clears recognition/audio resources safely.
+13. Adaptive trigger coaching evaluates short failed sessions and surfaces tips only after threshold breaches.
+14. Optional hands-free mode reuses the global trigger as a start/stop toggle when enabled.
 
 ### Text Expander Flow
 1. User enables Text Expander in Settings and grants Input Monitoring.
@@ -93,6 +96,15 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
 5. If matched, insertion removes the just-typed trigger and inserts replacement text (plus boundary) via Accessibility-first path with fallback.
 6. Recursion suppression blocks synthetic expansion keystrokes from retriggering.
 7. Expansion metrics update (`events`, `matches`, `expansions`, `skips`, last latency) and post-insert undo is armed.
+
+### Spoken Snippets Flow
+1. User enables Spoken Snippets (enabled by default) and manages phrase snippets in Settings.
+2. On final transcript commit, `AppContainer` invokes `SpokenSnippetExpansionEngine` before insertion.
+3. Engine applies case-insensitive, whitespace-normalized, boundary-aware matching.
+4. Overlapping candidates resolve with longest-trigger-wins, then deterministic timestamp tie-breakers.
+5. Replacements are applied in one pass against original transcript ranges to avoid recursive re-triggering.
+6. Expanded text follows the same insertion/fallback pipeline as normal final transcripts.
+7. Diagnostics track expansion-applied vs expansion-skipped paths and expansion latency.
 
 ## 8. Compatibility Matrix
 - Apple Silicon + macOS 14+: fully supported target.
@@ -112,6 +124,7 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
 - Insertion failure: preserve transcript and offer fallback action.
 - Input Monitoring denied: Text Expander remains in permission-required state with System Settings recovery action.
 - Expansion mismatch paths (app-filtered, boundary mismatch, disabled runtime) emit local diagnostics skip entries.
+- Spoken Snippets no-match paths keep transcript unchanged and emit local skip diagnostics.
 - Post-insert undo failure: preserve transcript state and expose recoverable retry action.
 - Any fatal path emits an `error` event with a recommended next action.
 

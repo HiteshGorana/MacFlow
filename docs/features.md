@@ -110,6 +110,13 @@ Support snippet CRUD, per-snippet enable/disable, app allow/deny filters, and a 
 Expansion reuses Accessibility-first insertion with fallback, plus the existing short post-insert undo window.
 Diagnostics track monitor events, matches, expansions, skips, and last expansion latency.
 
+### 22. Spoken Snippets (Final Transcript Expansion)
+Expand spoken trigger phrases (example: `my flow referral`) into longer saved text at final transcript commit time.
+Feature is enabled by default, local-only, and runs before insertion in the final transcript pipeline.
+Support snippet CRUD, per-snippet enable/disable, duplicate trigger prevention, and preview testing in settings.
+Matching is case-insensitive with whitespace normalization, boundary-aware matching, and longest-trigger-wins overlap handling.
+Expanded output continues through the existing Accessibility-first insertion and fallback recovery paths.
+
 ## Later (Exploratory)
 
 ## Non-Goals

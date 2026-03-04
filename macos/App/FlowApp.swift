@@ -28,6 +28,7 @@ struct FlowApp: App {
             configStore: configStore,
             textInputMonitorService: NativeTextInputMonitorService(),
             textExpanderStore: FileTextExpanderStore(),
+            spokenSnippetStore: FileSpokenSnippetStore(),
             autoFallbackOnInsertionFailure: true
         )
         _container = StateObject(wrappedValue: appContainer)
