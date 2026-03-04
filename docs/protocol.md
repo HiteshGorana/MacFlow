@@ -45,6 +45,7 @@ Fields:
   - `patch.holdToTalkEnabled: Bool?`
   - `patch.partialTranscriptionEnabled: Bool?`
   - `patch.finalTranscriptCommitEnabled: Bool?`
+  - `patch.postInsertUndoEnabled: Bool?`
   - `patch.accessibilityInsertionEnabled: Bool?`
   - `patch.fallbackInsertionEnabled: Bool?`
   - `patch.quickEntryPanelEnabled: Bool?`

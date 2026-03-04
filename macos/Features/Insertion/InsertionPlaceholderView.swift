@@ -1,5 +1,6 @@
 import FlowCore
 import FlowUI
+import Combine
 import SwiftUI
 
 public struct InsertionPlaceholderView: View {
@@ -30,6 +31,15 @@ public struct InsertionPlaceholderView: View {
             )
             .accessibilityLabel("Enable fallback insertion path")
 
+            Toggle(
+                "Enable Post-Insert Undo",
+                isOn: Binding(
+                    get: { container.postInsertUndoEnabled },
+                    set: { container.setPostInsertUndoEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Enable post insert undo")
+
             StatusPill(title: insertionTitle, tone: insertionTone)
                 .accessibilityValue(insertionDescription)
 
@@ -51,6 +61,37 @@ public struct InsertionPlaceholderView: View {
                     }
                     .accessibilityLabel("Retry insertion recovery")
                 }
+            }
+
+            StatusPill(title: undoTitle, tone: undoTone)
+                .accessibilityValue(undoDescription)
+
+            Text(undoDescription)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Post insert undo status")
+
+            HStack(spacing: 10) {
+                Button("Undo Last Insert") {
+                    _ = container.performPostInsertUndo()
+                }
+                .keyboardShortcut("z", modifiers: [.command])
+                .disabled(container.postInsertUndoState != .available)
+                .accessibilityLabel("Undo last insertion")
+
+                Button("Refresh Undo Window") {
+                    container.refreshPostInsertUndoState()
+                }
+                .accessibilityLabel("Refresh post insert undo window")
+            }
+
+            if !container.postInsertUndoLastText.isEmpty {
+                Text("Undo target: \(container.postInsertUndoLastText)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .textSelection(.enabled)
+                    .accessibilityLabel("Post insert undo target text")
             }
 
             StatusPill(title: fallbackTitle, tone: fallbackTone)
@@ -128,6 +169,12 @@ public struct InsertionPlaceholderView: View {
             Spacer()
         }
         .padding()
+        .onAppear {
+            container.refreshPostInsertUndoState()
+        }
+        .onReceive(undoRefreshTimer) { _ in
+            container.refreshPostInsertUndoState()
+        }
     }
 
     private var insertionTitle: String {
@@ -234,5 +281,64 @@ public struct InsertionPlaceholderView: View {
         case .failed:
             return "Fallback action failed."
         }
+    }
+
+    private var undoTitle: String {
+        switch container.postInsertUndoState {
+        case .idle:
+            return "Undo Idle"
+        case .available:
+            return "Undo Available"
+        case .inProgress:
+            return "Undo In Progress"
+        case .success:
+            return "Undo Success"
+        case .expired:
+            return "Undo Expired"
+        case .failed:
+            return "Undo Failed"
+        }
+    }
+
+    private var undoTone: StatusPill.Tone {
+        switch container.postInsertUndoState {
+        case .idle, .expired:
+            return .neutral
+        case .available, .inProgress:
+            return .active
+        case .success:
+            return .success
+        case .failed:
+            return .error
+        }
+    }
+
+    private var undoDescription: String {
+        if let message = container.postInsertUndoMessage, !message.isEmpty {
+            return message
+        }
+
+        if !container.postInsertUndoEnabled {
+            return "Post-insert undo is disabled."
+        }
+
+        switch container.postInsertUndoState {
+        case .idle:
+            return "Undo is offered for the most recent insertion for 5 seconds."
+        case .available:
+            return "Undo is available."
+        case .inProgress:
+            return "Undoing most recent insertion."
+        case .success:
+            return "Most recent insertion was undone."
+        case .expired:
+            return "Undo window expired."
+        case .failed:
+            return "Unable to undo the most recent insertion."
+        }
+    }
+
+    private var undoRefreshTimer: Publishers.Autoconnect<Timer.TimerPublisher> {
+        Timer.publish(every: 0.3, on: .main, in: .common).autoconnect()
     }
 }

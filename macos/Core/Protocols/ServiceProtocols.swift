@@ -39,6 +39,10 @@ public protocol InsertionService: AnyObject {
     func insert(text: String) throws
 }
 
+public protocol UndoableInsertionService: AnyObject {
+    func undoLastInsertion(targetAppBundleId: String?) throws
+}
+
 public protocol TargetedInsertionService: AnyObject {
     func insert(text: String, targetAppBundleId: String?) throws
 }

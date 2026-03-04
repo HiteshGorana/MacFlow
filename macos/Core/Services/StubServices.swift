@@ -90,17 +90,33 @@ public final class StubSpeechService:
     }
 }
 
-public final class StubInsertionService: InsertionService {
+public final class StubInsertionService: InsertionService, UndoableInsertionService {
     public private(set) var insertedValues: [String] = []
+    public private(set) var undoneValues: [String] = []
+    public private(set) var undoCallCount = 0
     private let shouldFail: Bool
+    private var undoFailuresRemaining: Int
 
-    public init(shouldFail: Bool = false) {
+    public init(shouldFail: Bool = false, undoFailuresBeforeSuccess: Int = 0) {
         self.shouldFail = shouldFail
+        self.undoFailuresRemaining = max(0, undoFailuresBeforeSuccess)
     }
 
     public func insert(text: String) throws {
         guard !shouldFail else { throw FlowBootstrapError.insertionUnavailable }
         insertedValues.append(text)
+    }
+
+    public func undoLastInsertion(targetAppBundleId: String?) throws {
+        undoCallCount += 1
+        if undoFailuresRemaining > 0 {
+            undoFailuresRemaining -= 1
+            throw FlowBootstrapError.insertionUnavailable
+        }
+        guard let last = insertedValues.popLast() else {
+            throw FlowBootstrapError.notListening
+        }
+        undoneValues.append(last)
     }
 }
 

@@ -10,6 +10,7 @@ public enum FlowErrorCode: String, CaseIterable, Sendable {
     case dictationStartFailed = "dictation_start_failed"
     case sessionInterruption = "session_interruption"
     case insertionFailed = "insertion_failed"
+    case postInsertUndoFailed = "post_insert_undo_failed"
     case snippetReuseFailed = "snippet_reuse_failed"
     case configSaveFailed = "config_save_failed"
     case diagnosticsOperationFailed = "diagnostics_operation_failed"

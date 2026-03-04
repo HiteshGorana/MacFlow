@@ -2,7 +2,12 @@ import AppKit
 import ApplicationServices
 import Foundation
 
-public final class NativeInsertionService: InsertionService, TargetedInsertionService, FallbackInsertionService {
+public final class NativeInsertionService:
+    InsertionService,
+    UndoableInsertionService,
+    TargetedInsertionService,
+    FallbackInsertionService
+{
     public init() {}
 
     public func insert(text: String) throws {
@@ -34,6 +39,12 @@ public final class NativeInsertionService: InsertionService, TargetedInsertionSe
         _ = pasteboard.clearContents()
         guard pasteboard.setString(text, forType: .string) else {
             throw FlowBootstrapError.clipboardUnavailable
+        }
+    }
+
+    public func undoLastInsertion(targetAppBundleId: String?) throws {
+        guard sendShortcut(keyCode: 6, modifiers: .maskCommand, to: targetAppBundleId) else {
+            throw FlowBootstrapError.insertionUnavailable
         }
     }
 
@@ -144,6 +155,14 @@ public final class NativeInsertionService: InsertionService, TargetedInsertionSe
     }
 
     private func sendPasteShortcut(to targetAppBundleId: String?) -> Bool {
+        sendShortcut(keyCode: 9, modifiers: .maskCommand, to: targetAppBundleId)
+    }
+
+    private func sendShortcut(
+        keyCode: CGKeyCode,
+        modifiers: CGEventFlags,
+        to targetAppBundleId: String?
+    ) -> Bool {
         if let targetAppBundleId,
             let targetApp = NSRunningApplication.runningApplications(withBundleIdentifier: targetAppBundleId).first
         {
@@ -151,14 +170,14 @@ public final class NativeInsertionService: InsertionService, TargetedInsertionSe
         }
 
         guard let source = CGEventSource(stateID: .combinedSessionState),
-            let keyDown = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: true),
-            let keyUp = CGEvent(keyboardEventSource: source, virtualKey: 9, keyDown: false)
+            let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: true),
+            let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: false)
         else {
             return false
         }
 
-        keyDown.flags = .maskCommand
-        keyUp.flags = .maskCommand
+        keyDown.flags = modifiers
+        keyUp.flags = modifiers
         keyDown.post(tap: .cghidEventTap)
         keyUp.post(tap: .cghidEventTap)
         return true

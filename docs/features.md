@@ -81,6 +81,8 @@ Support dictation into editable draft text and manual insert with auto-dismiss o
 
 ### 16. Post-Insert Undo
 Allow undo of most recent insertion for a short window (3-5 seconds).
+Ship enabled by default with explicit states (`available`, `success`, `expired`, `failed`) and retry support for recoverable undo errors.
+Persist user preference in settings and keep transcript history unchanged if undo fails.
 
 ### 17. Recovery Keyboard Shortcuts
 Support keyboard actions in failure states (`Retry`, `Copy`, `Open Settings`).

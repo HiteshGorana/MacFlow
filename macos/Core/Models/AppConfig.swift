@@ -7,6 +7,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var holdToTalkEnabled: Bool
     public var partialTranscriptionEnabled: Bool
     public var finalTranscriptCommitEnabled: Bool
+    public var postInsertUndoEnabled: Bool
     public var accessibilityInsertionEnabled: Bool
     public var fallbackInsertionEnabled: Bool
     public var quickEntryPanelEnabled: Bool
@@ -20,6 +21,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         holdToTalkEnabled: Bool = true,
         partialTranscriptionEnabled: Bool = true,
         finalTranscriptCommitEnabled: Bool = true,
+        postInsertUndoEnabled: Bool = true,
         accessibilityInsertionEnabled: Bool = true,
         fallbackInsertionEnabled: Bool = true,
         quickEntryPanelEnabled: Bool = true,
@@ -32,6 +34,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.holdToTalkEnabled = holdToTalkEnabled
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
         self.finalTranscriptCommitEnabled = finalTranscriptCommitEnabled
+        self.postInsertUndoEnabled = postInsertUndoEnabled
         self.accessibilityInsertionEnabled = accessibilityInsertionEnabled
         self.fallbackInsertionEnabled = fallbackInsertionEnabled
         self.quickEntryPanelEnabled = quickEntryPanelEnabled

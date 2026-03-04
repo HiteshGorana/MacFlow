@@ -24,6 +24,12 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var holdToTalkEnabled: Bool
     @Published public private(set) var partialTranscriptionEnabled: Bool
     @Published public private(set) var finalTranscriptCommitEnabled: Bool
+    @Published public private(set) var postInsertUndoEnabled: Bool
+    @Published public private(set) var postInsertUndoState: PostInsertUndoState = .idle
+    @Published public private(set) var postInsertUndoMessage: String?
+    @Published public private(set) var postInsertUndoRemainingMs: Int?
+    @Published public private(set) var postInsertUndoCount = 0
+    @Published public private(set) var postInsertUndoLastText = ""
     @Published public private(set) var quickEntryPanelEnabled: Bool
     @Published public private(set) var quickEntryPanelState: QuickEntryPanelState = .hidden
     @Published public private(set) var quickEntryActionState: QuickEntryActionState = .idle
@@ -93,11 +99,14 @@ public final class AppContainer: ObservableObject {
     private let maxRecentSnippetHistory = 3
     private let maxLatencyHistory = 60
     private let snippetRetentionWindowMs: Int64 = 86_400_000
+    private let postInsertUndoWindowMs: Int64 = 5_000
     private let performanceBudget = PerformanceBudget.v1
     private var holdToTalkStartedAtMs: Int64?
     private var dictationStartedAtMs: Int64?
     private var activeTargetAppBundleId: String?
     private var fallbackTargetAppBundleId: String?
+    private var postInsertUndoExpiresAtMs: Int64?
+    private var postInsertUndoTargetAppBundleId: String?
     private var firstPartialLatencyHistoryMs: [Int] = []
     private var finalizedSessionIds = Set<UUID>()
     private var finalizedSessionOrder: [UUID] = []
@@ -132,6 +141,7 @@ public final class AppContainer: ObservableObject {
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
         self.finalTranscriptCommitEnabled = configStore.config.finalTranscriptCommitEnabled
+        self.postInsertUndoEnabled = configStore.config.postInsertUndoEnabled
         self.quickEntryPanelEnabled = configStore.config.quickEntryPanelEnabled
         self.accessibilityInsertionEnabled = configStore.config.accessibilityInsertionEnabled
         self.fallbackInsertionEnabled = configStore.config.fallbackInsertionEnabled
@@ -149,6 +159,7 @@ public final class AppContainer: ObservableObject {
         refreshDiagnosticsSnapshotInternal(reportFailure: false, successMessage: nil)
         runPrivacyRetentionMaintenanceInternal(reportFailure: false, successMessageOverride: nil)
         refreshPerformanceBaselineInternal(silentSuccess: true)
+        refreshPostInsertUndoState()
     }
 
     public func startDictation(
@@ -1083,6 +1094,111 @@ public final class AppContainer: ObservableObject {
         )
     }
 
+    public func setPostInsertUndoEnabled(_ isEnabled: Bool) {
+        postInsertUndoEnabled = isEnabled
+        if !isEnabled {
+            clearPostInsertUndoWindow(reason: "post-insert undo disabled")
+        }
+
+        var config = configStore.config
+        config.postInsertUndoEnabled = isEnabled
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(postInsertUndoEnabled: isEnabled),
+            savingMessage: "Saving post-insert undo settings...",
+            successMessage: "Post-insert undo settings saved.",
+            failureMessage: "Unable to save post-insert undo settings.",
+            diagnosticsKey: "config.update.postInsertUndoEnabled:\(isEnabled)"
+        )
+    }
+
+    public func refreshPostInsertUndoState() {
+        if !postInsertUndoEnabled {
+            postInsertUndoState = .idle
+            postInsertUndoRemainingMs = nil
+            postInsertUndoMessage = "Post-insert undo is disabled."
+            return
+        }
+
+        guard let expiresAtMs = postInsertUndoExpiresAtMs else {
+            if postInsertUndoState != .success && postInsertUndoState != .failed {
+                postInsertUndoState = .idle
+                postInsertUndoMessage = nil
+            }
+            postInsertUndoRemainingMs = nil
+            return
+        }
+
+        let remaining = Int(max(0, expiresAtMs - currentTimestampMs()))
+        postInsertUndoRemainingMs = remaining
+        if remaining > 0 {
+            if postInsertUndoState != .inProgress {
+                postInsertUndoState = .available
+            }
+            postInsertUndoMessage = "Undo available for \(remaining) ms."
+            return
+        }
+
+        postInsertUndoState = .expired
+        postInsertUndoMessage = "Undo window expired."
+        clearPostInsertUndoWindow(reason: "undo window expired", keepMessage: true)
+    }
+
+    @discardableResult
+    public func performPostInsertUndo() -> Bool {
+        refreshPostInsertUndoState()
+
+        guard postInsertUndoEnabled else {
+            postInsertUndoState = .failed
+            postInsertUndoMessage = "Post-insert undo is disabled."
+            return false
+        }
+        guard postInsertUndoState == .available else {
+            if postInsertUndoState == .expired {
+                postInsertUndoMessage = "Undo window expired."
+                return false
+            }
+            postInsertUndoState = .failed
+            postInsertUndoMessage = "No active insertion to undo."
+            return false
+        }
+        guard let undoService = insertionService as? UndoableInsertionService else {
+            postInsertUndoState = .failed
+            postInsertUndoMessage = "Undo is unavailable for the active insertion service."
+            return false
+        }
+
+        postInsertUndoState = .inProgress
+        postInsertUndoMessage = "Undoing last insertion..."
+
+        do {
+            try undoService.undoLastInsertion(targetAppBundleId: postInsertUndoTargetAppBundleId)
+            postInsertUndoCount += 1
+            postInsertUndoState = .success
+            postInsertUndoMessage = "Undid the most recent insertion."
+            insertionStatusMessage = "Insertion undone."
+            clearPostInsertUndoWindow(reason: "undo succeeded", keepMessage: true)
+            diagnosticsService.log(.info("post_insert_undo.success"))
+            if currentErrorEvent?.code == FlowErrorCode.postInsertUndoFailed.rawValue {
+                clearError()
+            }
+            return true
+        } catch {
+            postInsertUndoState = .failed
+            postInsertUndoMessage = "Unable to undo the last insertion."
+            setError(
+                "Unable to undo the most recent insertion.",
+                sessionId: lastCompletedSessionId,
+                code: FlowErrorCode.postInsertUndoFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry undo before the undo window expires."
+            )
+            diagnosticsService.log(.error("post_insert_undo.failure"))
+            return false
+        }
+    }
+
     @discardableResult
     public func retryLastRecoverableError() -> Bool {
         let targetError = currentErrorEvent ?? errorHistory.last
@@ -1117,6 +1233,8 @@ public final class AppContainer: ObservableObject {
             }
             dismissCurrentError()
             return true
+        case .postInsertUndoFailed:
+            return performPostInsertUndo()
         case .snippetReuseFailed:
             if let snippetId = lastCopiedSnippetId {
                 return copyRecentSnippetToClipboard(snippetId: snippetId)
@@ -1603,6 +1721,7 @@ public final class AppContainer: ObservableObject {
                 finalTranscriptCommitMessage = "Final transcript inserted."
             }
             clearFallbackBuffer(reason: "accessibility insertion succeeded")
+            armPostInsertUndoWindow(text: text, targetAppBundleId: targetAppBundleId)
             if !isListening {
                 sessionState = .completed(sessionId: sessionId)
             }
@@ -1721,6 +1840,7 @@ public final class AppContainer: ObservableObject {
             lastInsertedText = text
             fallbackInsertionState = .inserted
             fallbackStatusMessage = "Fallback insertion completed."
+            armPostInsertUndoWindow(text: text, targetAppBundleId: targetAppBundleId)
             appendEvent(
                 .insertionResult(
                     InsertionResultEvent(
@@ -1824,6 +1944,34 @@ public final class AppContainer: ObservableObject {
             diagnosticsService.log(.error("insertion.fallback.copy.failure"))
             return false
         }
+    }
+
+    private func armPostInsertUndoWindow(text: String, targetAppBundleId: String?) {
+        guard postInsertUndoEnabled else {
+            clearPostInsertUndoWindow(reason: "post-insert undo disabled")
+            return
+        }
+
+        let normalizedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedText.isEmpty else { return }
+        postInsertUndoLastText = normalizedText
+        postInsertUndoTargetAppBundleId = targetAppBundleId
+        postInsertUndoExpiresAtMs = currentTimestampMs() + postInsertUndoWindowMs
+        postInsertUndoState = .available
+        postInsertUndoRemainingMs = Int(postInsertUndoWindowMs)
+        postInsertUndoMessage = "Undo available for \(postInsertUndoWindowMs) ms."
+        diagnosticsService.log(.info("post_insert_undo.armed"))
+    }
+
+    private func clearPostInsertUndoWindow(reason: String, keepMessage: Bool = false) {
+        postInsertUndoExpiresAtMs = nil
+        postInsertUndoTargetAppBundleId = nil
+        postInsertUndoRemainingMs = nil
+        if !keepMessage {
+            postInsertUndoState = .idle
+            postInsertUndoMessage = nil
+        }
+        diagnosticsService.log(.info("post_insert_undo.cleared:\(reason)"))
     }
 
     private func currentSessionDurationMs() -> Int {
