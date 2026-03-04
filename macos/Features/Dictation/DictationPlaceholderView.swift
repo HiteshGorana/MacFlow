@@ -1,5 +1,6 @@
 import FlowCore
 import FlowUI
+import Foundation
 import SwiftUI
 
 public struct DictationPlaceholderView: View {
@@ -45,6 +46,23 @@ public struct DictationPlaceholderView: View {
             Text(statusDescription)
                 .foregroundStyle(.secondary)
 
+            VStack(alignment: .leading, spacing: 6) {
+                StatusPill(title: performanceTitle, tone: performanceTone)
+                    .accessibilityValue(performanceDescription)
+
+                Text(performanceDescription)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Performance baseline status")
+
+                if !container.performanceOverBudgetReasons.isEmpty {
+                    Text(container.performanceOverBudgetReasons.joined(separator: " | "))
+                        .font(.caption2)
+                        .foregroundStyle(.red)
+                        .accessibilityLabel("Performance budget violations")
+                }
+            }
+
             HStack(spacing: 10) {
                 HoldToTalkButton(
                     isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
@@ -69,6 +87,11 @@ public struct DictationPlaceholderView: View {
                     container.handleInterruption()
                 }
                 .accessibilityLabel("Simulate dictation interruption")
+
+                Button("Run Performance Check") {
+                    container.refreshPerformanceBaseline()
+                }
+                .accessibilityLabel("Run performance baseline check")
 
                 if container.isListening && container.partialTranscriptionEnabled {
                     Button("Simulate Partial") {
@@ -101,6 +124,11 @@ public struct DictationPlaceholderView: View {
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Last hold duration \(holdDuration) milliseconds")
             }
+
+            Text(performanceSummaryLine)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Performance summary metrics")
 
             if container.partialTranscriptionEnabled {
                 if container.isListening && !container.partialTranscript.isEmpty {
@@ -273,5 +301,59 @@ public struct DictationPlaceholderView: View {
         case .failed:
             return "Final transcript failed to insert. Use recovery actions."
         }
+    }
+
+    private var performanceTitle: String {
+        switch container.performanceBaselineState {
+        case .idle:
+            return "Performance Idle"
+        case .evaluating:
+            return "Performance Evaluating"
+        case .healthy:
+            return "Performance Healthy"
+        case .warning:
+            return "Performance Warning"
+        case .critical:
+            return "Performance Critical"
+        }
+    }
+
+    private var performanceTone: StatusPill.Tone {
+        switch container.performanceBaselineState {
+        case .idle:
+            return .neutral
+        case .evaluating:
+            return .active
+        case .healthy:
+            return .success
+        case .warning, .critical:
+            return .error
+        }
+    }
+
+    private var performanceDescription: String {
+        if let message = container.performanceStatusMessage, !message.isEmpty {
+            return message
+        }
+        switch container.performanceBaselineState {
+        case .idle:
+            return "Run a dictation session to capture baseline metrics."
+        case .evaluating:
+            return "Sampling runtime CPU, memory, and latency."
+        case .healthy:
+            return "Performance baseline is within budget."
+        case .warning:
+            return "Performance drift detected. Review profile or settings."
+        case .critical:
+            return "Performance budget exceeded. Switch to Efficiency profile."
+        }
+    }
+
+    private var performanceSummaryLine: String {
+        let p50 = container.performanceFirstPartialP50Ms.map { "\($0)ms" } ?? "--"
+        let p95 = container.performanceFirstPartialP95Ms.map { "\($0)ms" } ?? "--"
+        let cpu = container.performanceLastCPUPercent.map { String(format: "%.1f%%", $0) } ?? "--"
+        let memory = container.performanceLastMemoryMB.map { String(format: "%.0fMB", $0) } ?? "--"
+        return "First partial p50: \(p50) · p95: \(p95) · CPU: \(cpu) · Memory: \(memory)"
     }
 }

@@ -67,6 +67,10 @@ public protocol DiagnosticsService: AnyObject {
     func pruneExpiredRecords() throws -> Int
 }
 
+public protocol PerformanceSamplingService: AnyObject {
+    func captureSample(timestampMs: Int64) -> RuntimeResourceSample
+}
+
 public protocol ConfigStore: AnyObject {
     var config: AppConfig { get set }
     func save() throws

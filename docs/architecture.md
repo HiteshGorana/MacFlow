@@ -51,6 +51,8 @@ SwiftUI App (macos/App)
   Settings updates surface UI persistence states (`saving`, `saved`, `failed`) and apply at runtime when supported.
 - `DiagnosticsService`: local-only performance and failure logging.
   Supports local refresh, export, clear, and 7-day retention pruning.
+- `PerformanceSamplingService`: captures process CPU and memory samples and computes baseline status against SLO budgets.
+  Stores rolling first-partial latency history and powers profile-aware tuning (`balanced`, `lowLatency`, `efficiency`).
 
 ## 6. Internal Contract
 Message names and payload shapes are defined in [protocol.md](/Users/hiteshgorana/Documents/side-projects/flow/docs/protocol.md).  
@@ -79,6 +81,7 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
 - Idle CPU: `<2%` while not dictating.
 - Active session budget: CPU `<35%`, memory `<600MB` on baseline hardware.
 - Stability: no unbounded memory growth during 30+ minute sessions.
+- Settings expose runtime baseline status and profile controls; warnings/critical states remain local-only and recoverable without transcript loss.
 
 ## 10. Reliability and Failure Modes
 - Permission denied: deep-link guidance and retry action.

@@ -66,6 +66,8 @@ Expose in-app privacy check and snippet-clear controls with explicit pass/fail s
 
 ### 13. Performance Baseline
 Target p50 first partial `<300ms`, p95 `<500ms`, low idle overhead, and stable long sessions.
+Include local runtime sampling for CPU/memory and expose budget status (`idle`, `evaluating`, `healthy`, `warning`, `critical`).
+Provide persisted performance profiles (`balanced`, `lowLatency`, `efficiency`) with settings controls and explicit recovery guidance when budgets drift.
 
 ### 14. Menu Bar Recent Snippets
 Show recent local snippets for quick reuse in repeated workflows.

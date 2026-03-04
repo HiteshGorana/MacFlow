@@ -30,6 +30,7 @@ public enum ConfigUpdateSource: String, Codable, Sendable, Equatable {
 public struct ConfigPatch: Sendable, Equatable {
     public var languageCode: String?
     public var preferOnDeviceRecognition: Bool?
+    public var performanceProfile: PerformanceProfile?
     public var holdToTalkEnabled: Bool?
     public var partialTranscriptionEnabled: Bool?
     public var finalTranscriptCommitEnabled: Bool?
@@ -41,6 +42,7 @@ public struct ConfigPatch: Sendable, Equatable {
     public init(
         languageCode: String? = nil,
         preferOnDeviceRecognition: Bool? = nil,
+        performanceProfile: PerformanceProfile? = nil,
         holdToTalkEnabled: Bool? = nil,
         partialTranscriptionEnabled: Bool? = nil,
         finalTranscriptCommitEnabled: Bool? = nil,
@@ -51,6 +53,7 @@ public struct ConfigPatch: Sendable, Equatable {
     ) {
         self.languageCode = languageCode
         self.preferOnDeviceRecognition = preferOnDeviceRecognition
+        self.performanceProfile = performanceProfile
         self.holdToTalkEnabled = holdToTalkEnabled
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
         self.finalTranscriptCommitEnabled = finalTranscriptCommitEnabled

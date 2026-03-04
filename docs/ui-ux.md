@@ -40,6 +40,7 @@ Design direction combines:
 Tabs:
 - `General`: startup behavior, trigger settings.
 - `Dictation`: language and recognition preference.
+  Includes performance profile picker (`Balanced`, `Low Latency`, `Efficiency`) and baseline status card.
 - `Insertion`: Accessibility mode and fallback behavior.
 - `Permissions`: status + deep links to System Settings.
 - `Diagnostics`: local logs, performance summary, export.

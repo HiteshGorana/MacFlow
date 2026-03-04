@@ -397,3 +397,33 @@ public final class InMemoryConfigStore: ConfigStore {
         // In-memory bootstrap store intentionally performs no IO.
     }
 }
+
+public final class StubPerformanceSamplingService: PerformanceSamplingService {
+    private var queuedSamples: [RuntimeResourceSample]
+    private var fallbackSample: RuntimeResourceSample
+
+    public init(
+        samples: [RuntimeResourceSample] = [],
+        fallbackSample: RuntimeResourceSample = RuntimeResourceSample(
+            timestampMs: 0,
+            cpuPercent: 0,
+            memoryMB: 120
+        )
+    ) {
+        self.queuedSamples = samples
+        self.fallbackSample = fallbackSample
+    }
+
+    public func captureSample(timestampMs: Int64) -> RuntimeResourceSample {
+        if !queuedSamples.isEmpty {
+            var sample = queuedSamples.removeFirst()
+            sample.timestampMs = timestampMs
+            fallbackSample = sample
+            return sample
+        }
+
+        var sample = fallbackSample
+        sample.timestampMs = timestampMs
+        return sample
+    }
+}

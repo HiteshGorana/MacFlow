@@ -14,4 +14,5 @@ public enum FlowErrorCode: String, CaseIterable, Sendable {
     case configSaveFailed = "config_save_failed"
     case diagnosticsOperationFailed = "diagnostics_operation_failed"
     case privacyRetentionCheckFailed = "privacy_retention_check_failed"
+    case performanceBaselineExceeded = "performance_baseline_exceeded"
 }

@@ -1,5 +1,6 @@
 import FlowCore
 import FlowUI
+import Foundation
 import SwiftUI
 
 public struct SettingsRootView: View {
@@ -65,6 +66,32 @@ private struct RecognitionPreferenceView: View {
                 .foregroundStyle(.secondary)
                 .accessibilityLabel("On-device recognition status")
 
+            Picker(
+                "Performance Profile",
+                selection: Binding(
+                    get: { container.performanceProfile },
+                    set: { container.setPerformanceProfile($0) }
+                )
+            ) {
+                ForEach(PerformanceProfile.allCases, id: \.self) { profile in
+                    Text(performanceProfileLabel(for: profile)).tag(profile)
+                }
+            }
+            .accessibilityLabel("Performance profile")
+
+            StatusPill(title: performanceStatusTitle, tone: performanceStatusTone)
+                .accessibilityValue(performanceStatusMessage)
+
+            Text(performanceStatusMessage)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Performance baseline status")
+
+            Text(performanceSummaryLine)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Performance summary metrics")
+
             Toggle(
                 "Enable Hold-to-Talk Trigger",
                 isOn: Binding(
@@ -95,6 +122,11 @@ private struct RecognitionPreferenceView: View {
                 container.refreshOnDeviceRecognitionStatus()
             }
             .accessibilityLabel("Refresh on-device recognition capability")
+
+            Button("Run Performance Check") {
+                container.refreshPerformanceBaseline()
+            }
+            .accessibilityLabel("Run performance baseline check")
 
             Spacer()
         }
@@ -177,6 +209,71 @@ private struct RecognitionPreferenceView: View {
             return "Latest settings change has been saved."
         case .failed:
             return "Unable to save settings. Try again."
+        }
+    }
+
+    private var performanceStatusTitle: String {
+        switch container.performanceBaselineState {
+        case .idle:
+            return "Baseline Idle"
+        case .evaluating:
+            return "Evaluating"
+        case .healthy:
+            return "Within Budget"
+        case .warning:
+            return "Drift Detected"
+        case .critical:
+            return "Budget Exceeded"
+        }
+    }
+
+    private var performanceStatusTone: StatusPill.Tone {
+        switch container.performanceBaselineState {
+        case .idle:
+            return .neutral
+        case .evaluating:
+            return .active
+        case .healthy:
+            return .success
+        case .warning, .critical:
+            return .error
+        }
+    }
+
+    private var performanceStatusMessage: String {
+        if let message = container.performanceStatusMessage, !message.isEmpty {
+            return message
+        }
+        switch container.performanceBaselineState {
+        case .idle:
+            return "Run a dictation session to capture baseline metrics."
+        case .evaluating:
+            return "Sampling CPU, memory, and latency budgets..."
+        case .healthy:
+            return "Performance baseline is healthy."
+        case .warning:
+            return "Performance drift detected."
+        case .critical:
+            return "Performance budget exceeded."
+        }
+    }
+
+    private var performanceSummaryLine: String {
+        let p50 = container.performanceFirstPartialP50Ms.map { "\($0)ms" } ?? "--"
+        let p95 = container.performanceFirstPartialP95Ms.map { "\($0)ms" } ?? "--"
+        let cpu = container.performanceLastCPUPercent.map { String(format: "%.1f%%", $0) } ?? "--"
+        let memory = container.performanceLastMemoryMB.map { String(format: "%.0fMB", $0) } ?? "--"
+        return "First partial p50: \(p50) · p95: \(p95) · CPU: \(cpu) · Memory: \(memory)"
+    }
+
+    private func performanceProfileLabel(for profile: PerformanceProfile) -> String {
+        switch profile {
+        case .balanced:
+            return "Balanced"
+        case .lowLatency:
+            return "Low Latency"
+        case .efficiency:
+            return "Efficiency"
         }
     }
 }

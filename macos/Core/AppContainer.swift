@@ -10,6 +10,15 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var settingsPersistenceMessage: String?
     @Published public private(set) var settingsUpdateCount = 0
     @Published public private(set) var preferOnDeviceRecognition: Bool
+    @Published public private(set) var performanceProfile: PerformanceProfile
+    @Published public private(set) var performanceBaselineState: PerformanceBaselineState = .idle
+    @Published public private(set) var performanceStatusMessage: String?
+    @Published public private(set) var performanceLastCPUPercent: Double?
+    @Published public private(set) var performanceLastMemoryMB: Double?
+    @Published public private(set) var performanceFirstPartialP50Ms: Int?
+    @Published public private(set) var performanceFirstPartialP95Ms: Int?
+    @Published public private(set) var performanceOverBudgetReasons: [String] = []
+    @Published public private(set) var performanceRefreshCount = 0
     @Published public private(set) var onDeviceRecognitionStatus: OnDeviceRecognitionStatus = .preferredAndAvailable
     @Published public private(set) var onDeviceRecognitionMessage: String?
     @Published public private(set) var holdToTalkEnabled: Bool
@@ -69,15 +78,19 @@ public final class AppContainer: ObservableObject {
     public let fallbackInsertionService: FallbackInsertionService
     public let permissionService: PermissionService
     public let diagnosticsService: DiagnosticsService
+    public let performanceSamplingService: PerformanceSamplingService
     public let configStore: ConfigStore
     private let maxProtocolHistory = 50
     private let maxErrorHistory = 50
     private let maxRecentSnippetHistory = 3
+    private let maxLatencyHistory = 60
     private let snippetRetentionWindowMs: Int64 = 86_400_000
+    private let performanceBudget = PerformanceBudget.v1
     private var holdToTalkStartedAtMs: Int64?
     private var dictationStartedAtMs: Int64?
     private var activeTargetAppBundleId: String?
     private var fallbackTargetAppBundleId: String?
+    private var firstPartialLatencyHistoryMs: [Int] = []
     private var finalizedSessionIds = Set<UUID>()
     private var finalizedSessionOrder: [UUID] = []
     private let autoFallbackOnInsertionFailure: Bool
@@ -89,6 +102,7 @@ public final class AppContainer: ObservableObject {
         fallbackInsertionService: FallbackInsertionService = StubFallbackInsertionService(),
         permissionService: PermissionService = StubPermissionService(),
         diagnosticsService: DiagnosticsService = LocalDiagnosticsService(),
+        performanceSamplingService: PerformanceSamplingService = NativePerformanceSamplingService(),
         configStore: ConfigStore = InMemoryConfigStore(),
         autoFallbackOnInsertionFailure: Bool = false,
         timestampProvider: @escaping () -> Int64 = {
@@ -100,11 +114,13 @@ public final class AppContainer: ObservableObject {
         self.fallbackInsertionService = fallbackInsertionService
         self.permissionService = permissionService
         self.diagnosticsService = diagnosticsService
+        self.performanceSamplingService = performanceSamplingService
         self.configStore = configStore
         self.autoFallbackOnInsertionFailure = autoFallbackOnInsertionFailure
         self.timestampProvider = timestampProvider
         self.languageCode = configStore.config.languageCode
         self.preferOnDeviceRecognition = configStore.config.preferOnDeviceRecognition
+        self.performanceProfile = configStore.config.performanceProfile
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
         self.finalTranscriptCommitEnabled = configStore.config.finalTranscriptCommitEnabled
@@ -123,6 +139,7 @@ public final class AppContainer: ObservableObject {
         pruneExpiredTranscriptSnippets()
         refreshDiagnosticsSnapshotInternal(reportFailure: false, successMessage: nil)
         runPrivacyRetentionMaintenanceInternal(reportFailure: false, successMessageOverride: nil)
+        refreshPerformanceBaselineInternal(silentSuccess: true)
     }
 
     public func startDictation(
@@ -191,6 +208,7 @@ public final class AppContainer: ObservableObject {
             lastError = nil
             currentErrorEvent = nil
             diagnosticsService.log(.info("dictation.start:\(sessionId.uuidString)"))
+            refreshPerformanceBaselineInternal(silentSuccess: true)
         } catch {
             setError(
                 "Unable to start dictation: \(error.localizedDescription)",
@@ -313,6 +331,7 @@ public final class AppContainer: ObservableObject {
         dictationStartedAtMs = nil
         activeTargetAppBundleId = nil
         diagnosticsService.log(.info("dictation.stop:\(reason.rawValue):\(sessionId.uuidString)"))
+        refreshPerformanceBaselineInternal(silentSuccess: true)
     }
 
     public func handlePartialTranscript(_ text: String, stability: Double) {
@@ -325,22 +344,29 @@ public final class AppContainer: ObservableObject {
         partialUpdateCount += 1
 
         if firstPartialLatencyMs == nil, let startedAt = dictationStartedAtMs {
-            firstPartialLatencyMs = Int(max(0, currentTimestampMs() - startedAt))
+            let latencyMs = Int(max(0, currentTimestampMs() - startedAt))
+            firstPartialLatencyMs = latencyMs
+            recordFirstPartialLatency(latencyMs)
+            refreshPerformanceBaselineInternal(silentSuccess: true)
         }
 
-        appendEvent(
-            .transcriptPartial(
-                TranscriptPartialEvent(
-                    sessionId: sessionId,
-                    timestampMs: currentTimestampMs(),
-                    text: text,
-                    stability: clampedStability
+        if shouldEmitPartialProtocolEvent(stability: clampedStability) {
+            appendEvent(
+                .transcriptPartial(
+                    TranscriptPartialEvent(
+                        sessionId: sessionId,
+                        timestampMs: currentTimestampMs(),
+                        text: text,
+                        stability: clampedStability
+                    )
                 )
             )
-        )
-        diagnosticsService.log(
-            .info("transcript.partial.stability=\(String(format: "%.2f", clampedStability))")
-        )
+        }
+        if shouldLogPartialDiagnostic(stability: clampedStability) {
+            diagnosticsService.log(
+                .info("transcript.partial.stability=\(String(format: "%.2f", clampedStability))")
+            )
+        }
     }
 
     public func handleFinalTranscript(
@@ -720,6 +746,24 @@ public final class AppContainer: ObservableObject {
         )
     }
 
+    public func setPerformanceProfile(_ profile: PerformanceProfile) {
+        guard performanceProfile != profile else { return }
+        performanceProfile = profile
+
+        var config = configStore.config
+        config.performanceProfile = profile
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(performanceProfile: profile),
+            savingMessage: "Saving performance profile...",
+            successMessage: "Performance profile saved.",
+            failureMessage: "Unable to save performance profile.",
+            diagnosticsKey: "config.update.performanceProfile:\(profile.rawValue)"
+        )
+        refreshPerformanceBaselineInternal(silentSuccess: false)
+    }
+
     public func setPreferOnDeviceRecognition(_ isEnabled: Bool) {
         preferOnDeviceRecognition = isEnabled
 
@@ -739,6 +783,10 @@ public final class AppContainer: ObservableObject {
 
     public func refreshOnDeviceRecognitionStatus() {
         applyOnDeviceRecognitionPreference()
+    }
+
+    public func refreshPerformanceBaseline() {
+        refreshPerformanceBaselineInternal(silentSuccess: false)
     }
 
     public func refreshDiagnosticsSnapshot() {
@@ -925,6 +973,10 @@ public final class AppContainer: ObservableObject {
             return true
         case .privacyRetentionCheckFailed:
             runPrivacyRetentionMaintenance()
+            return true
+        case .performanceBaselineExceeded:
+            setPerformanceProfile(.efficiency)
+            refreshPerformanceBaseline()
             return true
         case .none:
             dismissCurrentError()
@@ -1217,6 +1269,113 @@ public final class AppContainer: ObservableObject {
             onDeviceRecognitionMessage =
                 "On-device recognition is unavailable for this speech configuration. Using fallback recognition."
             diagnosticsService.log(.error("on_device.preference.unavailable_fallback"))
+        }
+    }
+
+    private func refreshPerformanceBaselineInternal(silentSuccess: Bool) {
+        performanceBaselineState = .evaluating
+        let sample = performanceSamplingService.captureSample(timestampMs: currentTimestampMs())
+        performanceLastCPUPercent = sample.cpuPercent
+        performanceLastMemoryMB = sample.memoryMB
+
+        performanceFirstPartialP50Ms = percentile(firstPartialLatencyHistoryMs, percentile: 50)
+        performanceFirstPartialP95Ms = percentile(firstPartialLatencyHistoryMs, percentile: 95)
+
+        let cpuBudget = isListening ? performanceBudget.activeCPUPercent : performanceBudget.idleCPUPercent
+        var reasons: [String] = []
+        var severeViolationCount = 0
+
+        if let p50 = performanceFirstPartialP50Ms, p50 > performanceBudget.firstPartialP50Ms {
+            reasons.append("Latency p50 \(p50)ms > \(performanceBudget.firstPartialP50Ms)ms")
+            if p50 >= performanceBudget.firstPartialP50Ms + 120 {
+                severeViolationCount += 1
+            }
+        }
+        if let p95 = performanceFirstPartialP95Ms, p95 > performanceBudget.firstPartialP95Ms {
+            reasons.append("Latency p95 \(p95)ms > \(performanceBudget.firstPartialP95Ms)ms")
+            if p95 >= performanceBudget.firstPartialP95Ms + 200 {
+                severeViolationCount += 1
+            }
+        }
+        if let cpu = sample.cpuPercent, cpu > cpuBudget {
+            reasons.append(
+                String(format: "CPU %.1f%% > %.1f%% %@", cpu, cpuBudget, isListening ? "(active)" : "(idle)")
+            )
+            if cpu > cpuBudget * 1.5 {
+                severeViolationCount += 1
+            }
+        }
+        if let memory = sample.memoryMB, memory > performanceBudget.maxMemoryMB {
+            reasons.append(
+                String(format: "Memory %.0fMB > %.0fMB", memory, performanceBudget.maxMemoryMB)
+            )
+            if memory > performanceBudget.maxMemoryMB * 1.2 {
+                severeViolationCount += 1
+            }
+        }
+
+        performanceOverBudgetReasons = reasons
+        performanceRefreshCount += 1
+
+        if reasons.isEmpty {
+            performanceBaselineState = firstPartialLatencyHistoryMs.isEmpty ? .idle : .healthy
+            if firstPartialLatencyHistoryMs.isEmpty {
+                performanceStatusMessage = "Run a dictation session to build latency baseline metrics."
+            } else {
+                performanceStatusMessage = "Performance baseline is within target budgets."
+            }
+            diagnosticsService.log(.info("performance.baseline.ok"))
+            return
+        }
+
+        if severeViolationCount >= 2 || reasons.count >= 3 {
+            performanceBaselineState = .critical
+            performanceStatusMessage =
+                "Performance budget exceeded. Switch to Efficiency profile and retry."
+            diagnosticsService.log(.error("performance.baseline.critical:\(reasons.joined(separator: " | "))"))
+            return
+        }
+
+        performanceBaselineState = .warning
+        performanceStatusMessage = "Performance drift detected. Review settings or switch profile."
+        diagnosticsService.log(.info("performance.baseline.warning:\(reasons.joined(separator: " | "))"))
+    }
+
+    private func recordFirstPartialLatency(_ latencyMs: Int) {
+        firstPartialLatencyHistoryMs.append(latencyMs)
+        if firstPartialLatencyHistoryMs.count > maxLatencyHistory {
+            firstPartialLatencyHistoryMs.removeFirst(firstPartialLatencyHistoryMs.count - maxLatencyHistory)
+        }
+    }
+
+    private func percentile(_ values: [Int], percentile: Double) -> Int? {
+        guard !values.isEmpty else { return nil }
+        let sorted = values.sorted()
+        let normalized = max(0, min(percentile, 100)) / 100
+        let index = Int(round((Double(sorted.count - 1)) * normalized))
+        return sorted[index]
+    }
+
+    private func shouldEmitPartialProtocolEvent(stability: Double) -> Bool {
+        switch performanceProfile {
+        case .lowLatency, .balanced:
+            return true
+        case .efficiency:
+            return partialUpdateCount % 2 == 0 || stability >= 0.9
+        }
+    }
+
+    private func shouldLogPartialDiagnostic(stability: Double) -> Bool {
+        if performanceBaselineState == .critical {
+            return partialUpdateCount % 8 == 0 || stability >= 0.95
+        }
+        switch performanceProfile {
+        case .lowLatency:
+            return true
+        case .balanced:
+            return partialUpdateCount % 2 == 0 || stability >= 0.9
+        case .efficiency:
+            return partialUpdateCount % 4 == 0 || stability >= 0.95
         }
     }
 
