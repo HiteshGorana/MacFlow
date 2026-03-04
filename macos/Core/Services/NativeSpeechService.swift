@@ -17,7 +17,7 @@ public final class NativeSpeechService:
     }
 
     public let storesRawAudioByDefault = false
-    public let stopTailCaptureDelayMs = 140
+    public let stopTailCaptureDelayMs = 200
     public private(set) var prefersOnDeviceRecognition: Bool = true
     public private(set) var languageCode: String
 
