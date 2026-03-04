@@ -6,6 +6,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var performanceProfile: PerformanceProfile
     public var holdToTalkEnabled: Bool
     public var partialTranscriptionEnabled: Bool
+    public var confidenceHighlightingEnabled: Bool
     public var finalTranscriptCommitEnabled: Bool
     public var postInsertUndoEnabled: Bool
     public var accessibilityInsertionEnabled: Bool
@@ -20,6 +21,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         performanceProfile: PerformanceProfile = .balanced,
         holdToTalkEnabled: Bool = true,
         partialTranscriptionEnabled: Bool = true,
+        confidenceHighlightingEnabled: Bool = true,
         finalTranscriptCommitEnabled: Bool = true,
         postInsertUndoEnabled: Bool = true,
         accessibilityInsertionEnabled: Bool = true,
@@ -33,6 +35,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.performanceProfile = performanceProfile
         self.holdToTalkEnabled = holdToTalkEnabled
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
+        self.confidenceHighlightingEnabled = confidenceHighlightingEnabled
         self.finalTranscriptCommitEnabled = finalTranscriptCommitEnabled
         self.postInsertUndoEnabled = postInsertUndoEnabled
         self.accessibilityInsertionEnabled = accessibilityInsertionEnabled
@@ -40,5 +43,46 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.quickEntryPanelEnabled = quickEntryPanelEnabled
         self.enforceSingleSession = enforceSingleSession
         self.didCompletePermissionOnboarding = didCompletePermissionOnboarding
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case languageCode
+        case preferOnDeviceRecognition
+        case performanceProfile
+        case holdToTalkEnabled
+        case partialTranscriptionEnabled
+        case confidenceHighlightingEnabled
+        case finalTranscriptCommitEnabled
+        case postInsertUndoEnabled
+        case accessibilityInsertionEnabled
+        case fallbackInsertionEnabled
+        case quickEntryPanelEnabled
+        case enforceSingleSession
+        case didCompletePermissionOnboarding
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        self.languageCode = try container.decodeIfPresent(String.self, forKey: .languageCode) ?? "en-US"
+        self.preferOnDeviceRecognition =
+            try container.decodeIfPresent(Bool.self, forKey: .preferOnDeviceRecognition) ?? true
+        self.performanceProfile =
+            try container.decodeIfPresent(PerformanceProfile.self, forKey: .performanceProfile) ?? .balanced
+        self.holdToTalkEnabled = try container.decodeIfPresent(Bool.self, forKey: .holdToTalkEnabled) ?? true
+        self.partialTranscriptionEnabled =
+            try container.decodeIfPresent(Bool.self, forKey: .partialTranscriptionEnabled) ?? true
+        self.confidenceHighlightingEnabled =
+            try container.decodeIfPresent(Bool.self, forKey: .confidenceHighlightingEnabled) ?? true
+        self.finalTranscriptCommitEnabled =
+            try container.decodeIfPresent(Bool.self, forKey: .finalTranscriptCommitEnabled) ?? true
+        self.postInsertUndoEnabled = try container.decodeIfPresent(Bool.self, forKey: .postInsertUndoEnabled) ?? true
+        self.accessibilityInsertionEnabled =
+            try container.decodeIfPresent(Bool.self, forKey: .accessibilityInsertionEnabled) ?? true
+        self.fallbackInsertionEnabled = try container.decodeIfPresent(Bool.self, forKey: .fallbackInsertionEnabled) ?? true
+        self.quickEntryPanelEnabled = try container.decodeIfPresent(Bool.self, forKey: .quickEntryPanelEnabled) ?? true
+        self.enforceSingleSession = try container.decodeIfPresent(Bool.self, forKey: .enforceSingleSession) ?? true
+        self.didCompletePermissionOnboarding =
+            try container.decodeIfPresent(Bool.self, forKey: .didCompletePermissionOnboarding) ?? false
     }
 }

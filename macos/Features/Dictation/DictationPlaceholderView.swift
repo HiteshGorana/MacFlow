@@ -32,6 +32,15 @@ public struct DictationPlaceholderView: View {
             .accessibilityLabel("Enable real-time partial transcription")
 
             Toggle(
+                "Enable Confidence-Based Highlighting",
+                isOn: Binding(
+                    get: { container.confidenceHighlightingEnabled },
+                    set: { container.setConfidenceHighlightingEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Enable confidence based highlighting")
+
+            Toggle(
                 "Auto-Commit Final Transcript On Stop",
                 isOn: Binding(
                     get: { container.finalTranscriptCommitEnabled },
@@ -45,6 +54,16 @@ public struct DictationPlaceholderView: View {
 
             Text(statusDescription)
                 .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 6) {
+                StatusPill(title: confidenceTitle, tone: confidenceTone)
+                    .accessibilityValue(confidenceDescription)
+
+                Text(confidenceDescription)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Confidence highlighting status")
+            }
 
             VStack(alignment: .leading, spacing: 6) {
                 StatusPill(title: performanceTitle, tone: performanceTone)
@@ -136,11 +155,26 @@ public struct DictationPlaceholderView: View {
                         Text("Live Partial")
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(.secondary)
-                        Text(container.partialTranscript)
+                        Text(
+                            highlightedTranscript(
+                                text: container.partialTranscript,
+                                spans: container.partialTranscriptConfidenceSpans
+                            )
+                        )
                             .font(.caption)
                             .lineLimit(2)
                             .textSelection(.enabled)
                             .accessibilityLabel("Live partial transcript")
+                        if container.confidenceHighlightingEnabled &&
+                            !container.partialTranscriptConfidenceSpans.isEmpty
+                        {
+                            Text(
+                                "\(container.partialTranscriptConfidenceSpans.count) low-confidence word(s) highlighted."
+                            )
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("Low confidence words highlighted")
+                        }
                         if let stability = container.partialTranscriptStability {
                             Text("Stability: \(Int(stability * 100))%")
                                 .font(.caption2)
@@ -192,7 +226,12 @@ public struct DictationPlaceholderView: View {
             }
 
             if !container.lastTranscript.isEmpty {
-                Text(container.lastTranscript)
+                Text(
+                    highlightedTranscript(
+                        text: container.lastTranscript,
+                        spans: container.lastTranscriptConfidenceSpans
+                    )
+                )
                     .font(.caption)
                     .lineLimit(3)
                     .textSelection(.enabled)
@@ -266,6 +305,52 @@ public struct DictationPlaceholderView: View {
             return "Final Transcript Committed"
         case .failed:
             return "Final Commit Failed"
+        }
+    }
+
+    private var confidenceTitle: String {
+        switch container.confidenceHighlightingState {
+        case .disabled:
+            return "Confidence Hints Off"
+        case .idle:
+            return "Confidence Hints Ready"
+        case .active:
+            return "Confidence Hints Active"
+        case .success:
+            return "Confidence Hints Applied"
+        case .failed:
+            return "Confidence Hints Unavailable"
+        }
+    }
+
+    private var confidenceTone: StatusPill.Tone {
+        switch container.confidenceHighlightingState {
+        case .disabled, .idle:
+            return .neutral
+        case .active:
+            return .active
+        case .success:
+            return .success
+        case .failed:
+            return .error
+        }
+    }
+
+    private var confidenceDescription: String {
+        if let message = container.confidenceHighlightingMessage, !message.isEmpty {
+            return message
+        }
+        switch container.confidenceHighlightingState {
+        case .disabled:
+            return "Confidence-based highlighting is disabled."
+        case .idle:
+            return "Confidence-based highlighting is enabled."
+        case .active:
+            return "Listening for low-confidence words."
+        case .success:
+            return "Low-confidence highlights are available for correction."
+        case .failed:
+            return "Confidence metadata was unavailable for this transcript."
         }
     }
 
@@ -355,5 +440,29 @@ public struct DictationPlaceholderView: View {
         let cpu = container.performanceLastCPUPercent.map { String(format: "%.1f%%", $0) } ?? "--"
         let memory = container.performanceLastMemoryMB.map { String(format: "%.0fMB", $0) } ?? "--"
         return "First partial p50: \(p50) · p95: \(p95) · CPU: \(cpu) · Memory: \(memory)"
+    }
+
+    private func highlightedTranscript(
+        text: String,
+        spans: [TranscriptConfidenceSpan]
+    ) -> AttributedString {
+        var attributed = AttributedString(text)
+        guard container.confidenceHighlightingEnabled else { return attributed }
+
+        for span in spans {
+            let range = NSRange(location: span.location, length: span.length)
+            guard let stringRange = Range(range, in: text) else { continue }
+            guard
+                let lowerBound = AttributedString.Index(stringRange.lowerBound, within: attributed),
+                let upperBound = AttributedString.Index(stringRange.upperBound, within: attributed)
+            else {
+                continue
+            }
+            let attributedRange = lowerBound..<upperBound
+            attributed[attributedRange].backgroundColor = .yellow.opacity(0.35)
+            attributed[attributedRange].foregroundColor = .orange
+            attributed[attributedRange].underlineStyle = .single
+        }
+        return attributed
     }
 }

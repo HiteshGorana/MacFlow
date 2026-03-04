@@ -74,11 +74,15 @@ public struct StatusMenuView: View {
 
             if container.partialTranscriptionEnabled && container.isListening {
                 if !container.partialTranscript.isEmpty {
-                    Text(container.partialTranscript)
-                        .font(.caption2)
-                        .lineLimit(2)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Live partial transcript")
+                    Text(
+                        highlightedTranscript(
+                            text: container.partialTranscript,
+                            spans: container.partialTranscriptConfidenceSpans
+                        )
+                    )
+                    .font(.caption2)
+                    .lineLimit(2)
+                    .accessibilityLabel("Live partial transcript")
                 } else {
                     Text("Listening for partial transcript...")
                         .font(.caption2)
@@ -87,18 +91,30 @@ public struct StatusMenuView: View {
                 }
             }
 
+            if container.confidenceHighlightingEnabled {
+                Text(confidenceStatusText)
+                    .font(.caption2)
+                    .foregroundStyle(confidenceStatusColor)
+                    .accessibilityLabel("Confidence highlighting status")
+            }
+
             Text(finalCommitStatusText)
                 .font(.caption2)
                 .foregroundStyle(finalCommitColor)
                 .accessibilityLabel("Final transcript commit status")
 
             if !container.lastTranscript.isEmpty {
-                Text(container.lastTranscript)
+                Text(
+                    highlightedTranscript(
+                        text: container.lastTranscript,
+                        spans: container.lastTranscriptConfidenceSpans
+                    )
+                )
                     .font(.caption)
                     .lineLimit(2)
             } else {
                 Text("No transcript yet.")
-                    .font(.caption)
+                .font(.caption)
                     .foregroundStyle(.secondary)
             }
 
@@ -211,5 +227,61 @@ public struct StatusMenuView: View {
         case .failed:
             return .red
         }
+    }
+
+    private var confidenceStatusText: String {
+        if let message = container.confidenceHighlightingMessage, !message.isEmpty {
+            return message
+        }
+
+        switch container.confidenceHighlightingState {
+        case .disabled:
+            return "Confidence hints disabled."
+        case .idle:
+            return "Confidence hints ready."
+        case .active:
+            return "Confidence hints active."
+        case .success:
+            return "Confidence hints applied."
+        case .failed:
+            return "Confidence hints unavailable."
+        }
+    }
+
+    private var confidenceStatusColor: Color {
+        switch container.confidenceHighlightingState {
+        case .disabled, .idle:
+            return .secondary
+        case .active:
+            return .blue
+        case .success:
+            return .green
+        case .failed:
+            return .red
+        }
+    }
+
+    private func highlightedTranscript(
+        text: String,
+        spans: [TranscriptConfidenceSpan]
+    ) -> AttributedString {
+        var attributed = AttributedString(text)
+        guard container.confidenceHighlightingEnabled else { return attributed }
+
+        for span in spans {
+            let range = NSRange(location: span.location, length: span.length)
+            guard let stringRange = Range(range, in: text) else { continue }
+            guard
+                let lowerBound = AttributedString.Index(stringRange.lowerBound, within: attributed),
+                let upperBound = AttributedString.Index(stringRange.upperBound, within: attributed)
+            else {
+                continue
+            }
+            let attributedRange = lowerBound..<upperBound
+            attributed[attributedRange].backgroundColor = .yellow.opacity(0.35)
+            attributed[attributedRange].foregroundColor = .orange
+            attributed[attributedRange].underlineStyle = .single
+        }
+        return attributed
     }
 }

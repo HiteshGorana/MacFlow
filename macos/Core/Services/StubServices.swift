@@ -33,7 +33,8 @@ public final class StubSpeechService:
     OnDeviceRecognitionConfigurableSpeechService,
     LanguageConfigurableSpeechService,
     RawAudioStoragePolicyReportingSpeechService,
-    PartialTranscriptionStreamingService
+    PartialTranscriptionStreamingService,
+    ConfidenceMetadataStreamingService
 {
     private var isActive = false
     private let startShouldFail: Bool
@@ -46,6 +47,7 @@ public final class StubSpeechService:
     public private(set) var languageUpdateCount = 0
     public let storesRawAudioByDefault: Bool
     public var partialTranscriptHandler: ((String, Double) -> Void)?
+    public var transcriptConfidenceHandler: ((String, Double, [TranscriptConfidenceSpan]) -> Void)?
 
     public init(
         startShouldFail: Bool = false,
@@ -84,9 +86,17 @@ public final class StubSpeechService:
         languageUpdateCount += 1
     }
 
-    public func simulatePartialTranscript(text: String, stability: Double) {
+    public func simulatePartialTranscript(
+        text: String,
+        stability: Double,
+        confidenceSpans: [TranscriptConfidenceSpan] = []
+    ) {
         guard isActive else { return }
-        partialTranscriptHandler?(text, stability)
+        if let confidenceHandler = transcriptConfidenceHandler {
+            confidenceHandler(text, stability, confidenceSpans)
+        } else {
+            partialTranscriptHandler?(text, stability)
+        }
     }
 }
 

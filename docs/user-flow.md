@@ -6,8 +6,8 @@ Goal: dictation should feel faster than typing and never lose user text.
 
 ## 2. Release Scope
 - `v1`: onboarding, hold-to-talk loop, insertion fallback, settings, recovery.
-- `v1.1`: quick entry panel, post-insert undo, shortcut-based recovery actions.
-- `later`: confidence highlighting and optional hands-free mode.
+- `v1.1`: quick entry panel, post-insert undo, confidence highlighting, and shortcut-based recovery actions.
+- `later`: optional hands-free mode.
 
 ## 3. North-Star Experience
 - Start dictation from any app in one action.
@@ -86,9 +86,8 @@ Changes persist across launches.
 
 ## 11. Improvement Backlog (Prioritized)
 1. Smart permission re-prompting only when blocked capability is requested.
-2. Confidence-based visual hints for uncertain words.
-3. Adaptive trigger coaching for repeated short failed sessions.
-4. Progressive reveal of advanced controls for power users.
+2. Adaptive trigger coaching for repeated short failed sessions.
+3. Progressive reveal of advanced controls for power users.
 
 ## 12. UX Success Metrics
 - Setup-to-first-successful-dictation: `<2 minutes`.

@@ -23,6 +23,11 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var onDeviceRecognitionMessage: String?
     @Published public private(set) var holdToTalkEnabled: Bool
     @Published public private(set) var partialTranscriptionEnabled: Bool
+    @Published public private(set) var confidenceHighlightingEnabled: Bool
+    @Published public private(set) var confidenceHighlightingState: ConfidenceHighlightingState = .idle
+    @Published public private(set) var confidenceHighlightingMessage: String?
+    @Published public private(set) var partialTranscriptConfidenceSpans: [TranscriptConfidenceSpan] = []
+    @Published public private(set) var lastTranscriptConfidenceSpans: [TranscriptConfidenceSpan] = []
     @Published public private(set) var finalTranscriptCommitEnabled: Bool
     @Published public private(set) var postInsertUndoEnabled: Bool
     @Published public private(set) var postInsertUndoState: PostInsertUndoState = .idle
@@ -100,6 +105,7 @@ public final class AppContainer: ObservableObject {
     private let maxLatencyHistory = 60
     private let snippetRetentionWindowMs: Int64 = 86_400_000
     private let postInsertUndoWindowMs: Int64 = 5_000
+    private let confidenceSpanMinStability = 0.9
     private let performanceBudget = PerformanceBudget.v1
     private var holdToTalkStartedAtMs: Int64?
     private var dictationStartedAtMs: Int64?
@@ -108,6 +114,7 @@ public final class AppContainer: ObservableObject {
     private var fallbackTargetAppBundleId: String?
     private var postInsertUndoExpiresAtMs: Int64?
     private var postInsertUndoTargetAppBundleId: String?
+    private var lastTranscriptConfidenceValue: Double?
     private var firstPartialLatencyHistoryMs: [Int] = []
     private var finalizedSessionIds = Set<UUID>()
     private var finalizedSessionOrder: [UUID] = []
@@ -141,16 +148,26 @@ public final class AppContainer: ObservableObject {
         self.performanceProfile = configStore.config.performanceProfile
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
+        self.confidenceHighlightingEnabled = configStore.config.confidenceHighlightingEnabled
         self.finalTranscriptCommitEnabled = configStore.config.finalTranscriptCommitEnabled
         self.postInsertUndoEnabled = configStore.config.postInsertUndoEnabled
         self.quickEntryPanelEnabled = configStore.config.quickEntryPanelEnabled
         self.accessibilityInsertionEnabled = configStore.config.accessibilityInsertionEnabled
         self.fallbackInsertionEnabled = configStore.config.fallbackInsertionEnabled
 
-        if let streamingService = speechService as? PartialTranscriptionStreamingService {
-            streamingService.partialTranscriptHandler = { [weak self] text, stability in
-                self?.handlePartialTranscript(text, stability: stability)
+        if let confidenceStreaming = speechService as? ConfidenceMetadataStreamingService {
+            confidenceStreaming.transcriptConfidenceHandler = { [weak self] text, stability, spans in
+                self?.handlePartialTranscript(text, stability: stability, confidenceSpans: spans)
             }
+        } else if let streamingService = speechService as? PartialTranscriptionStreamingService {
+            streamingService.partialTranscriptHandler = { [weak self] text, stability in
+                self?.handlePartialTranscript(text, stability: stability, confidenceSpans: nil)
+            }
+        }
+
+        confidenceHighlightingState = confidenceHighlightingEnabled ? .idle : .disabled
+        if !confidenceHighlightingEnabled {
+            confidenceHighlightingMessage = "Confidence-based highlighting is disabled."
         }
 
         refreshPermissionState()
@@ -220,6 +237,13 @@ public final class AppContainer: ObservableObject {
             sessionState = .listening(sessionId: sessionId)
             dictationStartedAtMs = currentTimestampMs()
             clearPartialTranscriptState(resetLatency: true)
+            if confidenceHighlightingEnabled {
+                confidenceHighlightingState = .active
+                confidenceHighlightingMessage = "Listening for low-confidence words..."
+            } else {
+                confidenceHighlightingState = .disabled
+                confidenceHighlightingMessage = "Confidence-based highlighting is disabled."
+            }
             finalTranscriptCommitState = .idle
             finalTranscriptCommitMessage = nil
             insertionState = .idle
@@ -519,14 +543,30 @@ public final class AppContainer: ObservableObject {
         return false
     }
 
-    public func handlePartialTranscript(_ text: String, stability: Double) {
+    public func handlePartialTranscript(
+        _ text: String,
+        stability: Double,
+        confidenceSpans: [TranscriptConfidenceSpan]? = nil
+    ) {
         guard partialTranscriptionEnabled else { return }
         guard isListening, let sessionId = activeSessionId else { return }
 
         let clampedStability = max(0.0, min(1.0, stability))
+        let shouldUseConfidenceSpans = clampedStability >= confidenceSpanMinStability
+        let spanResolution = resolveConfidenceSpans(
+            for: text,
+            candidateSpans: shouldUseConfidenceSpans ? confidenceSpans : nil,
+            fallbackConfidence: clampedStability
+        )
         partialTranscript = text
         partialTranscriptStability = clampedStability
+        partialTranscriptConfidenceSpans = spanResolution.lowConfidenceSpans
         partialUpdateCount += 1
+        updateConfidenceHighlightingStatus(
+            resolution: spanResolution,
+            fallbackConfidence: clampedStability,
+            isFinal: false
+        )
         if quickEntryPanelState == .dictating {
             quickEntryDraftText = text
         }
@@ -545,7 +585,8 @@ public final class AppContainer: ObservableObject {
                         sessionId: sessionId,
                         timestampMs: currentTimestampMs(),
                         text: text,
-                        stability: clampedStability
+                        stability: clampedStability,
+                        lowConfidenceSpans: protocolConfidenceSpans(from: spanResolution.lowConfidenceSpans)
                     )
                 )
             )
@@ -560,6 +601,7 @@ public final class AppContainer: ObservableObject {
     public func handleFinalTranscript(
         _ text: String,
         confidence: Double? = nil,
+        confidenceSpans: [TranscriptConfidenceSpan]? = nil,
         durationMs: Int = 0,
         sessionIdOverride: UUID? = nil,
         targetAppBundleIdOverride: String? = nil,
@@ -584,8 +626,21 @@ public final class AppContainer: ObservableObject {
         let targetAppBundleId = targetAppBundleIdOverride ?? activeTargetAppBundleId
 
         let timestampMs = currentTimestampMs()
+        let normalizedConfidenceSpans = normalizedText == text ? confidenceSpans : nil
+        let spanResolution = resolveConfidenceSpans(
+            for: normalizedText,
+            candidateSpans: normalizedConfidenceSpans,
+            fallbackConfidence: confidence
+        )
         lastTranscript = normalizedText
+        lastTranscriptConfidenceValue = confidence
+        lastTranscriptConfidenceSpans = spanResolution.lowConfidenceSpans
         clearPartialTranscriptState(resetLatency: false)
+        updateConfidenceHighlightingStatus(
+            resolution: spanResolution,
+            fallbackConfidence: confidence,
+            isFinal: true
+        )
         appendTranscriptSnippet(text: normalizedText, sessionId: sessionId, timestampMs: timestampMs)
         markSessionFinalized(sessionId)
 
@@ -596,6 +651,7 @@ public final class AppContainer: ObservableObject {
                     timestampMs: timestampMs,
                     text: normalizedText,
                     confidence: confidence,
+                    lowConfidenceSpans: protocolConfidenceSpans(from: spanResolution.lowConfidenceSpans),
                     durationMs: durationMs
                 )
             )
@@ -869,6 +925,55 @@ public final class AppContainer: ObservableObject {
             successMessage: "Partial transcription settings saved.",
             failureMessage: "Unable to save partial transcription settings.",
             diagnosticsKey: "config.update.partialTranscriptionEnabled:\(isEnabled)"
+        )
+    }
+
+    public func setConfidenceHighlightingEnabled(_ isEnabled: Bool) {
+        confidenceHighlightingEnabled = isEnabled
+        if !isEnabled {
+            partialTranscriptConfidenceSpans = []
+            lastTranscriptConfidenceSpans = []
+            confidenceHighlightingState = .disabled
+            confidenceHighlightingMessage = "Confidence-based highlighting is disabled."
+        } else if isListening {
+            let spanResolution = resolveConfidenceSpans(
+                for: partialTranscript,
+                candidateSpans: partialTranscriptConfidenceSpans,
+                fallbackConfidence: partialTranscriptStability
+            )
+            partialTranscriptConfidenceSpans = spanResolution.lowConfidenceSpans
+            updateConfidenceHighlightingStatus(
+                resolution: spanResolution,
+                fallbackConfidence: partialTranscriptStability,
+                isFinal: false
+            )
+        } else if !lastTranscript.isEmpty {
+            let spanResolution = resolveConfidenceSpans(
+                for: lastTranscript,
+                candidateSpans: lastTranscriptConfidenceSpans,
+                fallbackConfidence: lastTranscriptConfidenceValue
+            )
+            lastTranscriptConfidenceSpans = spanResolution.lowConfidenceSpans
+            updateConfidenceHighlightingStatus(
+                resolution: spanResolution,
+                fallbackConfidence: lastTranscriptConfidenceValue,
+                isFinal: true
+            )
+        } else {
+            confidenceHighlightingState = .idle
+            confidenceHighlightingMessage = "Confidence-based highlighting is enabled."
+        }
+
+        var config = configStore.config
+        config.confidenceHighlightingEnabled = isEnabled
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(confidenceHighlightingEnabled: isEnabled),
+            savingMessage: "Saving confidence highlighting settings...",
+            successMessage: "Confidence highlighting settings saved.",
+            failureMessage: "Unable to save confidence highlighting settings.",
+            diagnosticsKey: "config.update.confidenceHighlightingEnabled:\(isEnabled)"
         )
     }
 
@@ -2095,10 +2200,107 @@ public final class AppContainer: ObservableObject {
         }
     }
 
+    private func resolveConfidenceSpans(
+        for text: String,
+        candidateSpans: [TranscriptConfidenceSpan]?,
+        fallbackConfidence: Double?
+    ) -> ConfidenceSpanResolution {
+        guard confidenceHighlightingEnabled else {
+            return ConfidenceSpanResolution(
+                lowConfidenceSpans: [],
+                inputSpanCount: candidateSpans?.count ?? 0,
+                validSpanCount: 0,
+                droppedSpanCount: 0,
+                usedFallback: false
+            )
+        }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return ConfidenceSpanResolution(
+                lowConfidenceSpans: [],
+                inputSpanCount: candidateSpans?.count ?? 0,
+                validSpanCount: 0,
+                droppedSpanCount: 0,
+                usedFallback: false
+            )
+        }
+
+        return ConfidenceHighlightingResolver.resolveLowConfidenceSpans(
+            text: text,
+            candidateSpans: candidateSpans,
+            fallbackConfidence: fallbackConfidence
+        )
+    }
+
+    private func updateConfidenceHighlightingStatus(
+        resolution: ConfidenceSpanResolution,
+        fallbackConfidence: Double?,
+        isFinal: Bool
+    ) {
+        guard confidenceHighlightingEnabled else {
+            confidenceHighlightingState = .disabled
+            confidenceHighlightingMessage = "Confidence-based highlighting is disabled."
+            return
+        }
+
+        if resolution.inputSpanCount > 0 &&
+            resolution.validSpanCount == 0 &&
+            resolution.droppedSpanCount == resolution.inputSpanCount
+        {
+            confidenceHighlightingState = .failed
+            confidenceHighlightingMessage = "Confidence metadata was unavailable for this transcript."
+            diagnosticsService.log(.error("confidence.highlighting.invalid_span_payload"))
+            return
+        }
+
+        if resolution.lowConfidenceSpans.isEmpty {
+            confidenceHighlightingState = isFinal ? .success : .active
+            if let fallbackConfidence, fallbackConfidence < ConfidenceHighlightingResolver.defaultLowConfidenceThreshold {
+                confidenceHighlightingMessage = "Low-confidence words were not isolated; review the transcript."
+            } else {
+                confidenceHighlightingMessage = isFinal
+                    ? "No low-confidence words detected in final transcript."
+                    : "No low-confidence words detected yet."
+            }
+            return
+        }
+
+        confidenceHighlightingState = isFinal ? .success : .active
+        let count = resolution.lowConfidenceSpans.count
+        let fallbackSuffix = resolution.usedFallback ? " (fallback confidence)" : ""
+        confidenceHighlightingMessage =
+            "\(count) low-confidence word\(count == 1 ? "" : "s") highlighted\(fallbackSuffix)."
+    }
+
+    private func protocolConfidenceSpans(
+        from spans: [TranscriptConfidenceSpan]
+    ) -> [ProtocolConfidenceSpan]? {
+        guard confidenceHighlightingEnabled else { return nil }
+        guard !spans.isEmpty else { return nil }
+        return spans.map { span in
+            ProtocolConfidenceSpan(
+                location: span.location,
+                length: span.length,
+                confidence: span.confidence
+            )
+        }
+    }
+
     private func clearPartialTranscriptState(resetLatency: Bool) {
         partialTranscript = ""
         partialTranscriptStability = nil
+        partialTranscriptConfidenceSpans = []
         partialUpdateCount = 0
+        if confidenceHighlightingEnabled {
+            if lastTranscript.isEmpty {
+                confidenceHighlightingState = .idle
+                confidenceHighlightingMessage = "Confidence-based highlighting is enabled."
+            } else {
+                confidenceHighlightingState = .success
+            }
+        } else {
+            confidenceHighlightingState = .disabled
+            confidenceHighlightingMessage = "Confidence-based highlighting is disabled."
+        }
         if resetLatency {
             firstPartialLatencyMs = nil
         }

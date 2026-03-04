@@ -75,6 +75,16 @@ func runConfigurableSettingsUnitChecks() {
         assertionFailure("Expected config.update command for preferOnDeviceRecognition")
     }
 
+    mutablePath.setConfidenceHighlightingEnabled(false)
+    assert(mutablePath.confidenceHighlightingEnabled == false)
+    assert(mutableStore.config.confidenceHighlightingEnabled == false)
+    assert(mutablePath.settingsUpdateCount == 4)
+    if case .configUpdate(let command)? = mutablePath.recentCommands.last {
+        assert(command.patch.confidenceHighlightingEnabled == false)
+    } else {
+        assertionFailure("Expected config.update command for confidenceHighlightingEnabled")
+    }
+
     let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
         .appendingPathComponent("flow-configurable-settings-unit-\(UUID().uuidString)", isDirectory: true)
     let fileURL = tempRoot.appendingPathComponent("config.json")
@@ -87,6 +97,7 @@ func runConfigurableSettingsUnitChecks() {
     persistedConfig.languageCode = "fr-FR"
     persistedConfig.preferOnDeviceRecognition = false
     persistedConfig.holdToTalkEnabled = false
+    persistedConfig.confidenceHighlightingEnabled = false
     fileStoreWrite.config = persistedConfig
 
     do {
@@ -99,6 +110,7 @@ func runConfigurableSettingsUnitChecks() {
     assert(fileStoreRead.config.languageCode == "fr-FR")
     assert(fileStoreRead.config.preferOnDeviceRecognition == false)
     assert(fileStoreRead.config.holdToTalkEnabled == false)
+    assert(fileStoreRead.config.confidenceHighlightingEnabled == false)
 
     let failingSpeech = StubSpeechService(languageCode: "en-US")
     let failingPath = AppContainer(

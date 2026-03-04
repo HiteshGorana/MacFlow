@@ -44,6 +44,7 @@ Fields:
   - `patch.performanceProfile: balanced | lowLatency | efficiency`
   - `patch.holdToTalkEnabled: Bool?`
   - `patch.partialTranscriptionEnabled: Bool?`
+  - `patch.confidenceHighlightingEnabled: Bool?`
   - `patch.finalTranscriptCommitEnabled: Bool?`
   - `patch.postInsertUndoEnabled: Bool?`
   - `patch.accessibilityInsertionEnabled: Bool?`
@@ -67,6 +68,7 @@ Fields:
 - `sessionId`
 - `text: String`
 - `stability: Double` (`0.0...1.0`)
+- `lowConfidenceSpans: [{ location: Int, length: Int, confidence: Double }]?` (optional)
 
 ### `transcript.final`
 Finalized transcript segment.
@@ -75,6 +77,7 @@ Fields:
 - `sessionId`
 - `text: String`
 - `confidence: Double?`
+- `lowConfidenceSpans: [{ location: Int, length: Int, confidence: Double }]?` (optional)
 - `durationMs: Int`
 
 Behavior notes:

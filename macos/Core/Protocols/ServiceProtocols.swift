@@ -31,6 +31,10 @@ public protocol PartialTranscriptionStreamingService: AnyObject {
     var partialTranscriptHandler: ((String, Double) -> Void)? { get set }
 }
 
+public protocol ConfidenceMetadataStreamingService: AnyObject {
+    var transcriptConfidenceHandler: ((String, Double, [TranscriptConfidenceSpan]) -> Void)? { get set }
+}
+
 public protocol DictationStopTailCaptureConfigurableSpeechService: AnyObject {
     var stopTailCaptureDelayMs: Int { get }
 }

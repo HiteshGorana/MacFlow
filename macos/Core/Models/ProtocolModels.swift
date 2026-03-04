@@ -33,6 +33,7 @@ public struct ConfigPatch: Sendable, Equatable {
     public var performanceProfile: PerformanceProfile?
     public var holdToTalkEnabled: Bool?
     public var partialTranscriptionEnabled: Bool?
+    public var confidenceHighlightingEnabled: Bool?
     public var finalTranscriptCommitEnabled: Bool?
     public var postInsertUndoEnabled: Bool?
     public var accessibilityInsertionEnabled: Bool?
@@ -47,6 +48,7 @@ public struct ConfigPatch: Sendable, Equatable {
         performanceProfile: PerformanceProfile? = nil,
         holdToTalkEnabled: Bool? = nil,
         partialTranscriptionEnabled: Bool? = nil,
+        confidenceHighlightingEnabled: Bool? = nil,
         finalTranscriptCommitEnabled: Bool? = nil,
         postInsertUndoEnabled: Bool? = nil,
         accessibilityInsertionEnabled: Bool? = nil,
@@ -60,6 +62,7 @@ public struct ConfigPatch: Sendable, Equatable {
         self.performanceProfile = performanceProfile
         self.holdToTalkEnabled = holdToTalkEnabled
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
+        self.confidenceHighlightingEnabled = confidenceHighlightingEnabled
         self.finalTranscriptCommitEnabled = finalTranscriptCommitEnabled
         self.postInsertUndoEnabled = postInsertUndoEnabled
         self.accessibilityInsertionEnabled = accessibilityInsertionEnabled
@@ -133,12 +136,25 @@ public struct DictationStopCommand: Sendable, Equatable {
     }
 }
 
+public struct ProtocolConfidenceSpan: Sendable, Equatable, Codable {
+    public var location: Int
+    public var length: Int
+    public var confidence: Double
+
+    public init(location: Int, length: Int, confidence: Double) {
+        self.location = location
+        self.length = length
+        self.confidence = confidence
+    }
+}
+
 public struct TranscriptFinalEvent: Sendable, Equatable {
     public var sessionId: UUID
     public var timestampMs: Int64
     public var version: String
     public var text: String
     public var confidence: Double?
+    public var lowConfidenceSpans: [ProtocolConfidenceSpan]?
     public var durationMs: Int
 
     public init(
@@ -147,6 +163,7 @@ public struct TranscriptFinalEvent: Sendable, Equatable {
         version: String = ProtocolVersion.current,
         text: String,
         confidence: Double? = nil,
+        lowConfidenceSpans: [ProtocolConfidenceSpan]? = nil,
         durationMs: Int = 0
     ) {
         self.sessionId = sessionId
@@ -154,6 +171,7 @@ public struct TranscriptFinalEvent: Sendable, Equatable {
         self.version = version
         self.text = text
         self.confidence = confidence
+        self.lowConfidenceSpans = lowConfidenceSpans
         self.durationMs = durationMs
     }
 }
@@ -164,19 +182,22 @@ public struct TranscriptPartialEvent: Sendable, Equatable {
     public var version: String
     public var text: String
     public var stability: Double
+    public var lowConfidenceSpans: [ProtocolConfidenceSpan]?
 
     public init(
         sessionId: UUID,
         timestampMs: Int64,
         version: String = ProtocolVersion.current,
         text: String,
-        stability: Double
+        stability: Double,
+        lowConfidenceSpans: [ProtocolConfidenceSpan]? = nil
     ) {
         self.sessionId = sessionId
         self.timestampMs = timestampMs
         self.version = version
         self.text = text
         self.stability = stability
+        self.lowConfidenceSpans = lowConfidenceSpans
     }
 }
 

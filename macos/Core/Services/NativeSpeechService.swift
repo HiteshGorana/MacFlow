@@ -8,9 +8,11 @@ public final class NativeSpeechService:
     LanguageConfigurableSpeechService,
     DictationStopTailCaptureConfigurableSpeechService,
     RawAudioStoragePolicyReportingSpeechService,
-    PartialTranscriptionStreamingService
+    PartialTranscriptionStreamingService,
+    ConfidenceMetadataStreamingService
 {
     public var partialTranscriptHandler: ((String, Double) -> Void)?
+    public var transcriptConfidenceHandler: ((String, Double, [TranscriptConfidenceSpan]) -> Void)?
 
     public var supportsOnDeviceRecognition: Bool {
         recognizer?.supportsOnDeviceRecognition ?? false
@@ -77,7 +79,18 @@ public final class NativeSpeechService:
                 let text = result.bestTranscription.formattedString
                 guard !text.isEmpty else { return }
                 let stability = result.isFinal ? 1.0 : 0.84
-                self.partialTranscriptHandler?(text, stability)
+                let spans = result.bestTranscription.segments.map { segment in
+                    TranscriptConfidenceSpan(
+                        location: segment.substringRange.location,
+                        length: segment.substringRange.length,
+                        confidence: Double(segment.confidence)
+                    )
+                }
+                if let confidenceHandler = self.transcriptConfidenceHandler {
+                    confidenceHandler(text, stability, spans)
+                } else {
+                    self.partialTranscriptHandler?(text, stability)
+                }
             }
 
             if error != nil {

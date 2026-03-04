@@ -91,10 +91,11 @@ Default mappings in the permissions/error recovery panel:
 - `Copy Transcript`: `cmd+shift+c`
 - `Open Settings`: `cmd+shift+o`
 
-## Later (Exploratory)
-
 ### 18. Confidence-Based Highlighting
-Visually mark low-confidence words for fast correction.
+Visually mark low-confidence words for fast correction in live partial and final transcript previews.
+Enabled by default with persisted user preference, clear active/success/failure UI states, and protocol metadata (`lowConfidenceSpans`) when available.
+
+## Later (Exploratory)
 
 ### 19. Adaptive Trigger Coaching
 Offer contextual tips when user repeatedly triggers failed short sessions.
