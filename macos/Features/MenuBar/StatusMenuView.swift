@@ -10,223 +10,188 @@ public struct StatusMenuView: View {
     public init() {}
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            StatusPill(
-                title: container.isListening ? "Listening" : "Idle",
-                tone: container.lastError == nil
-                    ? (container.isListening ? .active : .neutral) : .error
-            )
-
-            if container.handsFreeModeEnabled {
-                Button(container.isListening ? "Stop Hands-Free" : "Start Hands-Free") {
-                    container.toggleHandsFreeDictation(triggerSource: .ui)
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(!container.missingPermissions.isEmpty)
-                .accessibilityLabel("Toggle hands free dictation")
-
-                Button(container.isListening ? "Stop Trigger" : "Start Trigger") {
-                    container.toggleHandsFreeDictation(triggerSource: .hotkey)
-                }
-                .keyboardShortcut(.space, modifiers: [.command, .shift])
-                .disabled(!container.missingPermissions.isEmpty)
-                .font(.caption)
-                .accessibilityLabel("Keyboard hands free trigger")
-            } else {
-                HoldToTalkButton(
-                    idleTitle: "Hold to Talk",
-                    activeTitle: "Release to Stop",
-                    isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
-                    isActive: container.isHoldToTalkActive,
-                    onPress: { container.beginHoldToTalk(triggerSource: .ui) },
-                    onRelease: { container.endHoldToTalk(reason: .userRelease) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
+                StatusPill(
+                    title: container.isListening ? "Listening" : "Idle",
+                    tone: container.lastError == nil
+                        ? (container.isListening ? .active : .neutral) : .error
                 )
 
-                Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
-                    if container.isHoldToTalkActive {
-                        container.endHoldToTalk(reason: .userRelease)
-                    } else {
-                        container.beginHoldToTalk(triggerSource: .hotkey)
+                if container.handsFreeModeEnabled {
+                    Button(container.isListening ? "Stop Hands-Free" : "Start Hands-Free") {
+                        container.toggleHandsFreeDictation(triggerSource: .ui)
                     }
-                }
-                .keyboardShortcut(.space, modifiers: [.command, .shift])
-                .disabled(!container.holdToTalkEnabled || !container.missingPermissions.isEmpty)
-                .font(.caption)
-            }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!container.missingPermissions.isEmpty)
+                    .accessibilityLabel("Toggle hands free dictation")
 
-            if !container.missingPermissions.isEmpty {
-                Text(
-                    "Permissions required: \(container.missingPermissions.map(\.displayName).joined(separator: ", "))"
-                )
-                .font(.caption2)
-                .foregroundStyle(.orange)
-
-                if let blocked = container.missingPermissions.first {
-                    Button("Open \(blocked.displayName) Settings") {
-                        container.openPermissionSettings(for: blocked)
+                    Button(container.isListening ? "Stop Trigger" : "Start Trigger") {
+                        container.toggleHandsFreeDictation(triggerSource: .hotkey)
                     }
+                    .keyboardShortcut(.space, modifiers: [.command, .shift])
+                    .disabled(!container.missingPermissions.isEmpty)
+                    .font(.caption)
+                    .accessibilityLabel("Keyboard hands free trigger")
+                } else {
+                    HoldToTalkButton(
+                        idleTitle: "Hold to Talk",
+                        activeTitle: "Release to Stop",
+                        isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
+                        isActive: container.isHoldToTalkActive,
+                        onPress: { container.beginHoldToTalk(triggerSource: .ui) },
+                        onRelease: { container.endHoldToTalk(reason: .userRelease) }
+                    )
+
+                    Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
+                        if container.isHoldToTalkActive {
+                            container.endHoldToTalk(reason: .userRelease)
+                        } else {
+                            container.beginHoldToTalk(triggerSource: .hotkey)
+                        }
+                    }
+                    .keyboardShortcut(.space, modifiers: [.command, .shift])
+                    .disabled(!container.holdToTalkEnabled || !container.missingPermissions.isEmpty)
                     .font(.caption)
                 }
-            }
 
-            Button("Insert Sample Text") {
-                container.handleFinalTranscript("Flow bootstrap transcript sample.")
-            }
-
-            Button("Open Quick Entry Panel") {
-                container.openQuickEntryPanel()
-                openWindow(id: "quick-entry-panel")
-            }
-            .keyboardShortcut("k", modifiers: [.command, .shift])
-            .disabled(!container.quickEntryPanelEnabled)
-            .accessibilityLabel("Open quick entry panel")
-
-            if !container.quickEntryLastCommittedText.isEmpty {
-                Text("Last Quick Entry insert: \(container.quickEntryLastCommittedText)")
+                if !container.missingPermissions.isEmpty {
+                    Text(
+                        "Permissions required: \(container.missingPermissions.map(\.displayName).joined(separator: ", "))"
+                    )
                     .font(.caption2)
-                    .lineLimit(1)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Last quick entry insert")
-            }
+                    .foregroundStyle(.orange)
 
-            if container.partialTranscriptionEnabled && container.isListening {
-                if !container.partialTranscript.isEmpty {
+                    if let blocked = container.missingPermissions.first {
+                        Button("Open \(blocked.displayName) Settings") {
+                            container.openPermissionSettings(for: blocked)
+                        }
+                        .font(.caption)
+                    }
+                }
+
+                Button("Open Quick Entry Panel") {
+                    container.openQuickEntryPanel()
+                    openWindow(id: "quick-entry-panel")
+                }
+                .keyboardShortcut("k", modifiers: [.command, .shift])
+                .disabled(!container.quickEntryPanelEnabled)
+                .accessibilityLabel("Open quick entry panel")
+
+                if !container.quickEntryLastCommittedText.isEmpty {
+                    Text("Last Quick Entry insert: \(container.quickEntryLastCommittedText)")
+                        .font(.caption2)
+                        .lineLimit(1)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Last quick entry insert")
+                }
+
+                if container.partialTranscriptionEnabled && container.isListening {
+                    if !container.partialTranscript.isEmpty {
+                        Text(
+                            highlightedTranscript(
+                                text: container.partialTranscript,
+                                spans: container.partialTranscriptConfidenceSpans
+                            )
+                        )
+                        .font(.caption2)
+                        .lineLimit(2)
+                        .accessibilityLabel("Live partial transcript")
+                    } else {
+                        Text("Listening for partial transcript...")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Listening for partial transcript")
+                    }
+                }
+
+                if container.confidenceHighlightingEnabled {
+                    Text(confidenceStatusText)
+                        .font(.caption2)
+                        .foregroundStyle(confidenceStatusColor)
+                        .accessibilityLabel("Confidence highlighting status")
+                }
+
+                if container.handsFreeModeEnabled || container.handsFreeModeState != .disabled {
+                    Text(handsFreeStatusText)
+                        .font(.caption2)
+                        .foregroundStyle(handsFreeStatusColor)
+                        .accessibilityLabel("Hands free mode status")
+                }
+
+                if container.adaptiveTriggerCoachingEnabled {
+                    Text(adaptiveCoachingStatusText)
+                        .font(.caption2)
+                        .foregroundStyle(adaptiveCoachingStatusColor)
+                        .accessibilityLabel("Adaptive trigger coaching status")
+
+                    if let coachingTip = container.adaptiveTriggerCoachingTip {
+                        Text("Tip: \(coachingTip.title)")
+                            .font(.caption2)
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("Adaptive trigger coaching tip title")
+
+                        Text(coachingTip.recommendedAction)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Adaptive trigger coaching tip action")
+
+                        Button("Dismiss Coaching Tip") {
+                            container.dismissAdaptiveTriggerCoachingTip()
+                        }
+                        .font(.caption)
+                        .accessibilityLabel("Dismiss adaptive trigger coaching tip")
+                    }
+                }
+
+                Text(finalCommitStatusText)
+                    .font(.caption2)
+                    .foregroundStyle(finalCommitColor)
+                    .accessibilityLabel("Final transcript commit status")
+
+                if !container.lastTranscript.isEmpty {
                     Text(
                         highlightedTranscript(
-                            text: container.partialTranscript,
-                            spans: container.partialTranscriptConfidenceSpans
+                            text: container.lastTranscript,
+                            spans: container.lastTranscriptConfidenceSpans
                         )
                     )
-                    .font(.caption2)
-                    .lineLimit(2)
-                    .accessibilityLabel("Live partial transcript")
+                        .font(.caption)
+                        .lineLimit(2)
                 } else {
-                    Text("Listening for partial transcript...")
-                        .font(.caption2)
+                    Text("No transcript yet.")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("Listening for partial transcript")
                 }
-            }
 
-            if container.confidenceHighlightingEnabled {
-                Text(confidenceStatusText)
-                    .font(.caption2)
-                    .foregroundStyle(confidenceStatusColor)
-                    .accessibilityLabel("Confidence highlighting status")
-            }
-
-            if container.handsFreeModeEnabled || container.handsFreeModeState != .disabled {
-                Text(handsFreeStatusText)
-                    .font(.caption2)
-                    .foregroundStyle(handsFreeStatusColor)
-                    .accessibilityLabel("Hands free mode status")
-            }
-
-            if container.adaptiveTriggerCoachingEnabled {
-                Text(adaptiveCoachingStatusText)
-                    .font(.caption2)
-                    .foregroundStyle(adaptiveCoachingStatusColor)
-                    .accessibilityLabel("Adaptive trigger coaching status")
-
-                if let coachingTip = container.adaptiveTriggerCoachingTip {
-                    Text("Tip: \(coachingTip.title)")
+                if let activeError = container.currentErrorEvent {
+                    Text(activeError.message)
                         .font(.caption2)
-                        .foregroundStyle(.orange)
-                        .accessibilityLabel("Adaptive trigger coaching tip title")
+                        .foregroundStyle(.red)
 
-                    Text(coachingTip.recommendedAction)
-                        .font(.caption2)
+                    Text(activeError.code)
+                        .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("Adaptive trigger coaching tip action")
 
-                    Button("Dismiss Coaching Tip") {
-                        container.dismissAdaptiveTriggerCoachingTip()
-                    }
-                    .font(.caption)
-                    .accessibilityLabel("Dismiss adaptive trigger coaching tip")
-                }
-            }
-
-            Text(finalCommitStatusText)
-                .font(.caption2)
-                .foregroundStyle(finalCommitColor)
-                .accessibilityLabel("Final transcript commit status")
-
-            if !container.lastTranscript.isEmpty {
-                Text(
-                    highlightedTranscript(
-                        text: container.lastTranscript,
-                        spans: container.lastTranscriptConfidenceSpans
-                    )
-                )
-                    .font(.caption)
-                    .lineLimit(2)
-            } else {
-                Text("No transcript yet.")
-                .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if !container.recentTranscriptSnippets.isEmpty {
-                Text("Recent snippets:")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-
-                ForEach(container.recentTranscriptSnippets) { snippet in
-                    HStack(spacing: 8) {
-                        Text(snippet.text)
-                            .font(.caption2)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityLabel("Recent transcript snippet")
-
-                        Button("Copy") {
-                            _ = container.copyRecentSnippetToClipboard(snippetId: snippet.id)
+                    if activeError.recoverable {
+                        Button("Retry Recovery") {
+                            _ = container.retryLastRecoverableError()
                         }
-                        .buttonStyle(.bordered)
-                        .controlSize(.mini)
-                        .accessibilityLabel("Copy recent transcript snippet")
+                        .font(.caption)
                     }
                 }
 
-                if let snippetMessage = container.recentSnippetActionMessage, !snippetMessage.isEmpty {
-                    Text(snippetMessage)
-                        .font(.caption2)
-                        .foregroundStyle(snippetActionColor)
-                        .accessibilityLabel("Recent snippet action status")
+                SettingsLink {
+                    Label("Open Settings", systemImage: "gearshape")
                 }
-            } else {
-                Text("No recent snippets yet.")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
 
-            if let activeError = container.currentErrorEvent {
-                Text(activeError.message)
-                    .font(.caption2)
-                    .foregroundStyle(.red)
+                Divider()
 
-                Text(activeError.code)
-                    .font(.caption2.monospaced())
-                    .foregroundStyle(.secondary)
-
-                if activeError.recoverable {
-                    Button("Retry Recovery") {
-                        _ = container.retryLastRecoverableError()
-                    }
-                    .font(.caption)
+                Button("Quit Flow") {
+                    NSApp.terminate(nil)
                 }
             }
-
-            SettingsLink {
-                Label("Open Settings", systemImage: "gearshape")
-            }
-
-            Divider()
-
-            Button("Quit Flow") {
-                NSApp.terminate(nil)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .onAppear {
             container.refreshPermissionState()
@@ -259,19 +224,6 @@ public struct StatusMenuView: View {
         case .pending:
             return .blue
         case .committed:
-            return .green
-        case .failed:
-            return .red
-        }
-    }
-
-    private var snippetActionColor: Color {
-        switch container.recentSnippetActionState {
-        case .idle:
-            return .secondary
-        case .active:
-            return .blue
-        case .success:
             return .green
         case .failed:
             return .red
