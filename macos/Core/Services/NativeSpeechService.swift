@@ -27,12 +27,14 @@ public final class NativeSpeechService:
 
     private let audioEngine = AVAudioEngine()
     private let inputLevelFloorDb = -55.0
-    private let minInputLevelDispatchInterval = 1.0 / 30.0
+    private let minInputLevelDispatchInterval = 1.0 / 20.0
+    private let minInputLevelDeltaForDispatch = 0.02
     private var recognizer: SFSpeechRecognizer?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
     private var smoothedInputLevel = 0.0
     private var lastInputLevelDispatchedAtUptime = 0.0
+    private var lastDispatchedInputLevel = -1.0
 
     public init(localeIdentifier: String = Locale.current.identifier) {
         self.languageCode = localeIdentifier
@@ -65,7 +67,8 @@ public final class NativeSpeechService:
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
-        request.requiresOnDeviceRecognition = prefersOnDeviceRecognition
+        let supportsOnDevice = recognizer.supportsOnDeviceRecognition
+        request.requiresOnDeviceRecognition = prefersOnDeviceRecognition && supportsOnDevice
         recognitionRequest = request
 
         let inputNode = audioEngine.inputNode
@@ -73,6 +76,7 @@ public final class NativeSpeechService:
         inputNode.removeTap(onBus: 0)
         smoothedInputLevel = 0
         lastInputLevelDispatchedAtUptime = 0
+        lastDispatchedInputLevel = -1
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { [weak self] buffer, _ in
             guard let self else { return }
             self.recognitionRequest?.append(buffer)
@@ -120,6 +124,7 @@ public final class NativeSpeechService:
         recognitionRequest = nil
         smoothedInputLevel = 0
         lastInputLevelDispatchedAtUptime = 0
+        lastDispatchedInputLevel = -1
         dispatchInputAudioLevelToMain(0)
     }
 
@@ -135,7 +140,14 @@ public final class NativeSpeechService:
         guard now - lastInputLevelDispatchedAtUptime >= minInputLevelDispatchInterval else {
             return
         }
+        if lastDispatchedInputLevel >= 0,
+            abs(smoothedInputLevel - lastDispatchedInputLevel) < minInputLevelDeltaForDispatch,
+            smoothedInputLevel > 0.02
+        {
+            return
+        }
         lastInputLevelDispatchedAtUptime = now
+        lastDispatchedInputLevel = smoothedInputLevel
         dispatchInputAudioLevelToMain(smoothedInputLevel)
     }
 
@@ -146,33 +158,41 @@ public final class NativeSpeechService:
         if let channels = buffer.floatChannelData {
             let channelCount = Int(buffer.format.channelCount)
             guard channelCount > 0 else { return 0 }
+            let sampleStride = frameCount > 512 ? 2 : 1
 
             var sumSquares = 0.0
-            for frameIndex in 0..<frameCount {
+            var sampleCount = 0
+            for frameIndex in stride(from: 0, to: frameCount, by: sampleStride) {
                 var frameSample = 0.0
                 for channelIndex in 0..<channelCount {
                     frameSample += Double(channels[channelIndex][frameIndex])
                 }
                 frameSample /= Double(channelCount)
                 sumSquares += frameSample * frameSample
+                sampleCount += 1
             }
-            return sqrt(sumSquares / Double(frameCount))
+            guard sampleCount > 0 else { return 0 }
+            return sqrt(sumSquares / Double(sampleCount))
         }
 
         if let channels = buffer.int16ChannelData {
             let channelCount = Int(buffer.format.channelCount)
             guard channelCount > 0 else { return 0 }
+            let sampleStride = frameCount > 512 ? 2 : 1
 
             var sumSquares = 0.0
-            for frameIndex in 0..<frameCount {
+            var sampleCount = 0
+            for frameIndex in stride(from: 0, to: frameCount, by: sampleStride) {
                 var frameSample = 0.0
                 for channelIndex in 0..<channelCount {
                     frameSample += Double(channels[channelIndex][frameIndex]) / Double(Int16.max)
                 }
                 frameSample /= Double(channelCount)
                 sumSquares += frameSample * frameSample
+                sampleCount += 1
             }
-            return sqrt(sumSquares / Double(frameCount))
+            guard sampleCount > 0 else { return 0 }
+            return sqrt(sumSquares / Double(sampleCount))
         }
 
         return 0

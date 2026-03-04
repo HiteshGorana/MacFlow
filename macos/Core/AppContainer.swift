@@ -190,6 +190,7 @@ public final class AppContainer: ObservableObject {
     private var firstPartialLatencyHistoryMs: [Int] = []
     private var finalizedSessionIds = Set<UUID>()
     private var finalizedSessionOrder: [UUID] = []
+    private var throttledDiagnosticsLogTimestampMsByKey: [String: Int64] = [:]
     private let autoFallbackOnInsertionFailure: Bool
     private let timestampProvider: () -> Int64
 
@@ -942,7 +943,12 @@ public final class AppContainer: ObservableObject {
 
         guard textExpanderEnabled else {
             textExpanderSkipCount += 1
-            diagnosticsService.log(.info("text_expander.skip.disabled"))
+            logThrottledDiagnostic(
+                .info("text_expander.skip.disabled"),
+                key: "text_expander.skip.disabled",
+                minimumIntervalMs: 10_000,
+                developerModeOnly: true
+            )
             return
         }
         guard textExpanderRuntimeState == .monitoring else {
@@ -2174,9 +2180,19 @@ public final class AppContainer: ObservableObject {
             case .emptyBuffer, .noEnabledSnippets, .noTriggerMatch:
                 break
             case .appFiltered:
-                diagnosticsService.log(.info("text_expander.skip.app_filtered"))
+                logThrottledDiagnostic(
+                    .info("text_expander.skip.app_filtered"),
+                    key: "text_expander.skip.app_filtered",
+                    minimumIntervalMs: 10_000,
+                    developerModeOnly: true
+                )
             case .boundaryMismatch:
-                diagnosticsService.log(.info("text_expander.skip.boundary_mismatch"))
+                logThrottledDiagnostic(
+                    .info("text_expander.skip.boundary_mismatch"),
+                    key: "text_expander.skip.boundary_mismatch",
+                    minimumIntervalMs: 10_000,
+                    developerModeOnly: true
+                )
             }
             return false
         }
@@ -2722,6 +2738,7 @@ public final class AppContainer: ObservableObject {
     }
 
     private func shouldLogPartialDiagnostic(stability: Double) -> Bool {
+        guard developerModeEnabled else { return false }
         if performanceBaselineState == .critical {
             return partialUpdateCount % 8 == 0 || stability >= 0.95
         }
@@ -2733,6 +2750,26 @@ public final class AppContainer: ObservableObject {
         case .efficiency:
             return partialUpdateCount % 4 == 0 || stability >= 0.95
         }
+    }
+
+    private func logThrottledDiagnostic(
+        _ event: DiagnosticsEvent,
+        key: String,
+        minimumIntervalMs: Int64,
+        developerModeOnly: Bool
+    ) {
+        if developerModeOnly && !developerModeEnabled {
+            return
+        }
+
+        let now = currentTimestampMs()
+        if let lastTimestampMs = throttledDiagnosticsLogTimestampMsByKey[key],
+            now - lastTimestampMs < minimumIntervalMs
+        {
+            return
+        }
+        throttledDiagnosticsLogTimestampMsByKey[key] = now
+        diagnosticsService.log(event)
     }
 
     private func performAccessibilityInsertion(

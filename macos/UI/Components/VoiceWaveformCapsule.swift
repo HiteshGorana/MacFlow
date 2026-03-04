@@ -20,6 +20,9 @@ public struct VoiceWaveformCapsule: View {
     }
 
     public var body: some View {
+        let renderedSamples = renderedDisplaySamples
+        let level = averageLevel(for: renderedSamples)
+
         ZStack {
             Capsule(style: .continuous)
                 .fill(backgroundGradient)
@@ -38,27 +41,27 @@ public struct VoiceWaveformCapsule: View {
                         .stroke(Color.white.opacity(0.10), lineWidth: 0.8)
                 )
 
-            content
+            content(displaySamples: renderedSamples, averageLevel: level)
                 .padding(.horizontal, 4)
                 .padding(.vertical, 2)
         }
         .frame(width: 132, height: 30)
         .clipShape(Capsule(style: .continuous))
-        .scaleEffect(phase == .listening ? 1 + (averageLevel * 0.012) : 1)
-        .animation(.easeOut(duration: 0.14), value: averageLevel)
+        .scaleEffect(phase == .listening ? 1 + (level * 0.012) : 1)
+        .animation(.easeOut(duration: 0.14), value: level)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
         .accessibilityValue(accessibilityValue)
     }
 
     @ViewBuilder
-    private var content: some View {
+    private func content(displaySamples: [Double], averageLevel: Double) -> some View {
         switch phase {
         case .listening:
-            waveformBars
+            waveformBars(displaySamples: displaySamples, averageLevel: averageLevel)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
         case .finalizing:
-            TimelineView(.animation) { timeline in
+            TimelineView(.periodic(from: .now, by: 1.0 / 12.0)) { timeline in
                 HStack(spacing: 6) {
                     HStack(spacing: 1.8) {
                         ForEach(0..<14, id: \.self) { index in
@@ -80,7 +83,7 @@ public struct VoiceWaveformCapsule: View {
         }
     }
 
-    private var waveformBars: some View {
+    private func waveformBars(displaySamples: [Double], averageLevel: Double) -> some View {
         ZStack {
             Capsule(style: .continuous)
                 .fill(waveformTint.opacity(0.10 + (averageLevel * 0.10)))
@@ -127,7 +130,7 @@ public struct VoiceWaveformCapsule: View {
         }
     }
 
-    private var displaySamples: [Double] {
+    private var renderedDisplaySamples: [Double] {
         if samples.isEmpty {
             return Array(repeating: 0.1, count: renderedBarCount)
         }
@@ -157,7 +160,7 @@ public struct VoiceWaveformCapsule: View {
         return rendered
     }
 
-    private var averageLevel: Double {
+    private func averageLevel(for displaySamples: [Double]) -> Double {
         guard !displaySamples.isEmpty else { return 0 }
         return displaySamples.reduce(0, +) / Double(displaySamples.count)
     }
