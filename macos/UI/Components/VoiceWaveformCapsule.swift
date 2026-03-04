@@ -6,9 +6,11 @@ public struct VoiceWaveformCapsule: View {
         case finalizing
     }
 
-    private let renderedBarCount = 32
+    private let renderedBarCount = 12
     private let capsuleWidth: CGFloat = 132
     private let capsuleHeight: CGFloat = 30
+    private let waveformBarSpacing: CGFloat = 1.4
+    private let waveformWidthRatio: CGFloat = 0.72
     private let samples: [Double]
     private let phase: Phase
 
@@ -33,7 +35,7 @@ public struct VoiceWaveformCapsule: View {
                 )
 
             content(displaySamples: renderedSamples)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, 5)
                 .padding(.vertical, 6)
         }
         .frame(width: capsuleWidth, height: capsuleHeight)
@@ -61,25 +63,35 @@ public struct VoiceWaveformCapsule: View {
     }
 
     private func waveformBars(displaySamples: [Double], averageLevel: Double, tint: Color) -> some View {
-        HStack(alignment: .center, spacing: 1.3) {
-            ForEach(Array(displaySamples.enumerated()), id: \.offset) { index, sample in
-                let opacity = barOpacity(sample: sample, index: index, count: displaySamples.count)
-                RoundedRectangle(cornerRadius: 0.9, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                tint.opacity(max(0.20, opacity * 0.68)),
-                                tint.opacity(opacity)
-                            ],
-                            startPoint: .bottom,
-                            endPoint: .top
+        GeometryReader { proxy in
+            let count = max(1, displaySamples.count)
+            let totalSpacing = waveformBarSpacing * CGFloat(max(0, count - 1))
+            let waveWidth = max(0, proxy.size.width * waveformWidthRatio)
+            let availableWidth = max(0, waveWidth - totalSpacing)
+            let barWidth = max(1.25, availableWidth / CGFloat(count))
+
+            HStack(alignment: .center, spacing: waveformBarSpacing) {
+                ForEach(Array(displaySamples.enumerated()), id: \.offset) { index, sample in
+                    let opacity = barOpacity(sample: sample, index: index, count: displaySamples.count)
+                    Capsule(style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    tint.opacity(max(0.20, opacity * 0.68)),
+                                    tint.opacity(opacity)
+                                ],
+                                startPoint: .bottom,
+                                endPoint: .top
+                            )
                         )
-                    )
-                    .frame(
-                        width: 2.0,
-                        height: barHeight(sample: sample, index: index, count: displaySamples.count)
-                    )
+                        .frame(
+                            width: barWidth,
+                            height: barHeight(sample: sample, index: index, count: displaySamples.count)
+                        )
+                }
             }
+            .frame(width: waveWidth, height: proxy.size.height, alignment: .center)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .opacity(0.88 + (averageLevel * 0.05))
@@ -97,24 +109,20 @@ public struct VoiceWaveformCapsule: View {
     }
 
     private func finalizingWaveform(time: Date) -> some View {
-        HStack(spacing: 7) {
+        HStack(spacing: 6) {
             ProgressView()
                 .controlSize(.mini)
                 .tint(finalizingBarTint.opacity(0.95))
-                .scaleEffect(0.95)
+                .scaleEffect(0.90)
 
-            HStack(spacing: 3.5) {
-                ForEach(0..<3, id: \.self) { index in
-                    Circle()
-                        .fill(finalizingBarTint)
-                        .frame(width: 3.4, height: 3.4)
-                        .opacity(finalizingDotOpacity(index: index, time: time))
-                }
-            }
+            Text("Processing")
+                .font(.system(size: 8.5, weight: .semibold, design: .rounded))
+                .foregroundStyle(finalizingBarTint.opacity(0.92))
+                .lineLimit(1)
 
             Capsule(style: .continuous)
                 .fill(finalizingBarTint.opacity(0.16))
-                .frame(height: 4)
+                .frame(width: 34, height: 4)
                 .overlay(alignment: .leading) {
                     Capsule(style: .continuous)
                         .fill(
@@ -232,16 +240,11 @@ public struct VoiceWaveformCapsule: View {
         }
     }
 
-    private func finalizingDotOpacity(index: Int, time: Date) -> Double {
-        let phase = Int(time.timeIntervalSinceReferenceDate * 3.4) % 3
-        return phase == index ? 1.0 : 0.28
-    }
-
     private func loadingRailWidth(for time: Date) -> CGFloat {
         let t = time.timeIntervalSinceReferenceDate
-        let progress = (sin(t * 3.2) * 0.5) + 0.5
-        let minWidth: CGFloat = 14
-        let maxWidth: CGFloat = 34
+        let progress = (sin(t * 3.0) * 0.5) + 0.5
+        let minWidth: CGFloat = 8
+        let maxWidth: CGFloat = 32
         return minWidth + (CGFloat(progress) * (maxWidth - minWidth))
     }
 

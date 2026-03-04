@@ -171,15 +171,18 @@ public final class AppContainer: ObservableObject {
     private let performanceBudget = PerformanceBudget.v1
     private let waveformSampleCount = 11
     private let waveformIdleLevel = 0.1
+    private let holdToTalkFinalizingMinimumVisibleMs: Int64 = 320
     private let dictationRequiredPermissions: Set<PermissionKind> = [
         .microphone,
         .speechRecognition,
         .accessibility,
     ]
     private var holdToTalkStartedAtMs: Int64?
+    private var holdToTalkFinalizingStartedAtMs: Int64?
     private var dictationStartedAtMs: Int64?
     private var activeTargetAppBundleId: String?
     private var pendingHoldToTalkStopWorkItem: DispatchWorkItem?
+    private var pendingHoldToTalkFinalizingHideWorkItem: DispatchWorkItem?
     private var fallbackTargetAppBundleId: String?
     private var textExpanderInputBuffer = ""
     private var textExpanderSuppressedUntilMs: Int64 = 0
@@ -297,6 +300,7 @@ public final class AppContainer: ObservableObject {
     }
 
     deinit {
+        pendingHoldToTalkFinalizingHideWorkItem?.cancel()
         textInputMonitorService.stopMonitoring()
     }
 
@@ -348,7 +352,7 @@ public final class AppContainer: ObservableObject {
         )
         appendCommand(.dictationStart(startCommand))
         activeTargetAppBundleId = nil
-        isHoldToTalkFinalizingWaveformVisible = false
+        hideHoldToTalkFinalizingWaveform(immediately: true)
         resetWaveformState()
 
         do {
@@ -420,7 +424,7 @@ public final class AppContainer: ObservableObject {
         guard !isListening else { return }
 
         isHoldToTalkActive = true
-        isHoldToTalkFinalizingWaveformVisible = false
+        hideHoldToTalkFinalizingWaveform(immediately: true)
         pendingHoldToTalkStopWorkItem?.cancel()
         pendingHoldToTalkStopWorkItem = nil
         holdToTalkStartedAtMs = currentTimestampMs()
@@ -430,7 +434,7 @@ public final class AppContainer: ObservableObject {
         if !isListening {
             isHoldToTalkActive = false
             holdToTalkStartedAtMs = nil
-            isHoldToTalkFinalizingWaveformVisible = false
+            hideHoldToTalkFinalizingWaveform(immediately: true)
         }
     }
 
@@ -444,7 +448,11 @@ public final class AppContainer: ObservableObject {
         holdToTalkStartedAtMs = nil
 
         guard isListening else { return }
-        isHoldToTalkFinalizingWaveformVisible = reason == .userRelease
+        if reason == .userRelease {
+            showHoldToTalkFinalizingWaveform()
+        } else {
+            hideHoldToTalkFinalizingWaveform(immediately: true)
+        }
         if reason == .userRelease,
             let captureConfig = speechService as? DictationStopTailCaptureConfigurableSpeechService,
             captureConfig.stopTailCaptureDelayMs > 0
@@ -462,9 +470,6 @@ public final class AppContainer: ObservableObject {
                 execute: workItem
             )
             return
-        }
-        if reason != .userRelease {
-            isHoldToTalkFinalizingWaveformVisible = false
         }
         stopDictation(reason: reason)
     }
@@ -613,7 +618,11 @@ public final class AppContainer: ObservableObject {
             finalTranscriptCommitState = .idle
             finalTranscriptCommitMessage = nil
         }
-        isHoldToTalkFinalizingWaveformVisible = isHoldToTalkFinalizingWaveformVisible && shouldCommitFinalTranscript
+        if reason == .userRelease, shouldCommitFinalTranscript {
+            showHoldToTalkFinalizingWaveform()
+        } else {
+            hideHoldToTalkFinalizingWaveform(immediately: true)
+        }
 
         isListening = false
         activeSessionId = nil
@@ -1086,7 +1095,7 @@ public final class AppContainer: ObservableObject {
         guard !normalizedText.isEmpty else {
             finalTranscriptCommitState = .idle
             finalTranscriptCommitMessage = "No final transcript captured."
-            isHoldToTalkFinalizingWaveformVisible = false
+            hideHoldToTalkFinalizingWaveform()
             clearPartialTranscriptState(resetLatency: false)
             diagnosticsService.log(.info("transcript.final.skipped_empty"))
             return
@@ -1094,7 +1103,7 @@ public final class AppContainer: ObservableObject {
 
         let sessionId = sessionIdOverride ?? resolvedSessionIdForEvent()
         guard !finalizedSessionIds.contains(sessionId) else {
-            isHoldToTalkFinalizingWaveformVisible = false
+            hideHoldToTalkFinalizingWaveform()
             clearPartialTranscriptState(resetLatency: false)
             diagnosticsService.log(.info("transcript.final.duplicate_ignored:\(sessionId.uuidString)"))
             return
@@ -1139,7 +1148,7 @@ public final class AppContainer: ObservableObject {
             lastCompletedSessionId = sessionId
             finalTranscriptCommitState = .committed
             finalTranscriptCommitMessage = "Final transcript committed to history."
-            isHoldToTalkFinalizingWaveformVisible = false
+            hideHoldToTalkFinalizingWaveform()
             if quickEntryPanelState == .dictating {
                 quickEntryDraftText = normalizedText
                 quickEntryPanelState = .reviewing
@@ -1163,7 +1172,7 @@ public final class AppContainer: ObservableObject {
             isAutoCommit: isAutoCommit,
             updatesFinalCommitState: true
         )
-        isHoldToTalkFinalizingWaveformVisible = false
+        hideHoldToTalkFinalizingWaveform()
     }
 
     @discardableResult
@@ -1188,7 +1197,7 @@ public final class AppContainer: ObservableObject {
     public func handleInterruption(
         message: String = "Dictation was interrupted. Your transcript has been preserved."
     ) {
-        isHoldToTalkFinalizingWaveformVisible = false
+        hideHoldToTalkFinalizingWaveform(immediately: true)
         let interruptedSessionId = activeSessionId
         if interruptedSessionId != nil, isListening {
             stopDictation(reason: .interruption)
@@ -3371,6 +3380,54 @@ public final class AppContainer: ObservableObject {
         let clamped = min(max(inputLevel, 0), 1)
         let curved = pow(clamped, 0.68)
         return max(waveformIdleLevel, min(1, curved))
+    }
+
+    private func showHoldToTalkFinalizingWaveform() {
+        pendingHoldToTalkFinalizingHideWorkItem?.cancel()
+        pendingHoldToTalkFinalizingHideWorkItem = nil
+        holdToTalkFinalizingStartedAtMs = currentTimestampMs()
+        isHoldToTalkFinalizingWaveformVisible = true
+    }
+
+    private func hideHoldToTalkFinalizingWaveform(immediately: Bool = false) {
+        pendingHoldToTalkFinalizingHideWorkItem?.cancel()
+        pendingHoldToTalkFinalizingHideWorkItem = nil
+
+        guard !immediately else {
+            isHoldToTalkFinalizingWaveformVisible = false
+            holdToTalkFinalizingStartedAtMs = nil
+            return
+        }
+
+        guard isHoldToTalkFinalizingWaveformVisible else {
+            holdToTalkFinalizingStartedAtMs = nil
+            return
+        }
+
+        guard let startedAtMs = holdToTalkFinalizingStartedAtMs else {
+            isHoldToTalkFinalizingWaveformVisible = false
+            return
+        }
+
+        let elapsedMs = max(0, currentTimestampMs() - startedAtMs)
+        let remainingMs = holdToTalkFinalizingMinimumVisibleMs - elapsedMs
+        guard remainingMs > 0 else {
+            isHoldToTalkFinalizingWaveformVisible = false
+            holdToTalkFinalizingStartedAtMs = nil
+            return
+        }
+
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            self.pendingHoldToTalkFinalizingHideWorkItem = nil
+            self.isHoldToTalkFinalizingWaveformVisible = false
+            self.holdToTalkFinalizingStartedAtMs = nil
+        }
+        pendingHoldToTalkFinalizingHideWorkItem = workItem
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + .milliseconds(Int(remainingMs)),
+            execute: workItem
+        )
     }
 
     private func resetWaveformState() {
