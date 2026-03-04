@@ -6,8 +6,7 @@ Goal: dictation should feel faster than typing and never lose user text.
 
 ## 2. Release Scope
 - `v1`: onboarding, hold-to-talk loop, insertion fallback, settings, recovery.
-- `v1.1`: quick entry panel, post-insert undo, confidence highlighting, adaptive trigger coaching, and shortcut-based recovery actions.
-- `later`: optional hands-free mode.
+- `v1.1`: quick entry panel, post-insert undo, confidence highlighting, adaptive trigger coaching, optional hands-free mode, and shortcut-based recovery actions.
 
 ## 3. North-Star Experience
 - Start dictation from any app in one action.
@@ -81,8 +80,9 @@ Changes persist across launches.
 1. User opens quick entry panel from keyboard.
 2. User dictates, optionally edits, and inserts.
 3. User can undo most recent insert within 3-5 seconds.
-4. If repeated short failed trigger sessions are detected, user sees contextual coaching tips and can dismiss them.
-5. Error states support keyboard shortcuts:
+4. User may optionally enable hands-free mode to press trigger once to start and once to stop.
+5. If repeated short failed trigger sessions are detected, user sees contextual coaching tips and can dismiss them.
+6. Error states support keyboard shortcuts:
    `cmd+shift+e` (`Retry`), `cmd+shift+c` (`Copy`), `cmd+shift+o` (`Open Settings`).
 
 ## 11. Improvement Backlog (Prioritized)

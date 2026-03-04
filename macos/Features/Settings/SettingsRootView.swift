@@ -103,6 +103,15 @@ private struct RecognitionPreferenceView: View {
             .accessibilityLabel("Enable hold to talk trigger behavior")
 
             Toggle(
+                "Enable Optional Hands-Free Mode",
+                isOn: Binding(
+                    get: { container.handsFreeModeEnabled },
+                    set: { container.setHandsFreeModeEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Enable optional hands free mode")
+
+            Toggle(
                 "Auto-Commit Final Transcript On Stop",
                 isOn: Binding(
                     get: { container.finalTranscriptCommitEnabled },

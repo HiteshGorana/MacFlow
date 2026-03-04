@@ -95,6 +95,16 @@ func runConfigurableSettingsUnitChecks() {
         assertionFailure("Expected config.update command for adaptiveTriggerCoachingEnabled")
     }
 
+    mutablePath.setHandsFreeModeEnabled(true)
+    assert(mutablePath.handsFreeModeEnabled == true)
+    assert(mutableStore.config.handsFreeModeEnabled == true)
+    assert(mutablePath.settingsUpdateCount == 6)
+    if case .configUpdate(let command)? = mutablePath.recentCommands.last {
+        assert(command.patch.handsFreeModeEnabled == true)
+    } else {
+        assertionFailure("Expected config.update command for handsFreeModeEnabled")
+    }
+
     let tempRoot = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
         .appendingPathComponent("flow-configurable-settings-unit-\(UUID().uuidString)", isDirectory: true)
     let fileURL = tempRoot.appendingPathComponent("config.json")
@@ -107,6 +117,7 @@ func runConfigurableSettingsUnitChecks() {
     persistedConfig.languageCode = "fr-FR"
     persistedConfig.preferOnDeviceRecognition = false
     persistedConfig.holdToTalkEnabled = false
+    persistedConfig.handsFreeModeEnabled = true
     persistedConfig.confidenceHighlightingEnabled = false
     persistedConfig.adaptiveTriggerCoachingEnabled = false
     fileStoreWrite.config = persistedConfig
@@ -121,6 +132,7 @@ func runConfigurableSettingsUnitChecks() {
     assert(fileStoreRead.config.languageCode == "fr-FR")
     assert(fileStoreRead.config.preferOnDeviceRecognition == false)
     assert(fileStoreRead.config.holdToTalkEnabled == false)
+    assert(fileStoreRead.config.handsFreeModeEnabled == true)
     assert(fileStoreRead.config.confidenceHighlightingEnabled == false)
     assert(fileStoreRead.config.adaptiveTriggerCoachingEnabled == false)
 

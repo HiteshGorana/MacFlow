@@ -5,6 +5,7 @@ public enum FlowErrorCode: String, CaseIterable, Sendable {
     case permissionRecoveryRequired = "permission_recovery_required"
     case permissionOpenSettingsFailed = "permission_open_settings_failed"
     case holdToTalkDisabled = "hold_to_talk_disabled"
+    case handsFreeModeDisabled = "hands_free_mode_disabled"
     case sessionAlreadyActive = "session_already_active"
     case sessionNotActive = "session_not_active"
     case dictationStartFailed = "dictation_start_failed"

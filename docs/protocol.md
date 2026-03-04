@@ -43,6 +43,7 @@ Fields:
   - `patch.preferOnDeviceRecognition: Bool?`
   - `patch.performanceProfile: balanced | lowLatency | efficiency`
   - `patch.holdToTalkEnabled: Bool?`
+  - `patch.handsFreeModeEnabled: Bool?`
   - `patch.partialTranscriptionEnabled: Bool?`
   - `patch.adaptiveTriggerCoachingEnabled: Bool?`
   - `patch.confidenceHighlightingEnabled: Bool?`

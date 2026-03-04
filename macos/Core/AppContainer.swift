@@ -22,6 +22,10 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var onDeviceRecognitionStatus: OnDeviceRecognitionStatus = .preferredAndAvailable
     @Published public private(set) var onDeviceRecognitionMessage: String?
     @Published public private(set) var holdToTalkEnabled: Bool
+    @Published public private(set) var handsFreeModeEnabled: Bool
+    @Published public private(set) var handsFreeModeState: HandsFreeModeState = .disabled
+    @Published public private(set) var handsFreeModeMessage: String?
+    @Published public private(set) var handsFreeModeToggleCount = 0
     @Published public private(set) var partialTranscriptionEnabled: Bool
     @Published public private(set) var adaptiveTriggerCoachingEnabled: Bool
     @Published public private(set) var adaptiveTriggerCoachingState: AdaptiveTriggerCoachingState = .monitoring
@@ -154,6 +158,7 @@ public final class AppContainer: ObservableObject {
         self.preferOnDeviceRecognition = configStore.config.preferOnDeviceRecognition
         self.performanceProfile = configStore.config.performanceProfile
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
+        self.handsFreeModeEnabled = configStore.config.handsFreeModeEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
         self.adaptiveTriggerCoachingEnabled = configStore.config.adaptiveTriggerCoachingEnabled
         self.confidenceHighlightingEnabled = configStore.config.confidenceHighlightingEnabled
@@ -171,6 +176,14 @@ public final class AppContainer: ObservableObject {
             streamingService.partialTranscriptHandler = { [weak self] text, stability in
                 self?.handlePartialTranscript(text, stability: stability, confidenceSpans: nil)
             }
+        }
+
+        if handsFreeModeEnabled {
+            handsFreeModeState = .ready
+            handsFreeModeMessage = "Hands-free mode is ready. Press the trigger once to start."
+        } else {
+            handsFreeModeState = .disabled
+            handsFreeModeMessage = "Hands-free mode is disabled."
         }
 
         if adaptiveTriggerCoachingEnabled {
@@ -285,6 +298,10 @@ public final class AppContainer: ObservableObject {
                 recoverable: true,
                 recommendedAction: "Try again after confirming microphone and speech services."
             )
+            if handsFreeModeEnabled && !isHoldToTalkActive {
+                handsFreeModeState = .failed
+                handsFreeModeMessage = "Unable to start hands-free dictation."
+            }
         }
     }
 
@@ -348,6 +365,100 @@ public final class AppContainer: ObservableObject {
             return
         }
         stopDictation(reason: reason)
+    }
+
+    public func toggleHandsFreeDictation(
+        triggerSource: DictationTriggerSource = .ui,
+        targetAppBundleId: String? = nil
+    ) {
+        guard handsFreeModeEnabled else {
+            handsFreeModeState = .failed
+            handsFreeModeMessage = "Hands-free mode is disabled. Enable it in Dictation settings."
+            setError(
+                "Hands-free mode is disabled. Enable it in Dictation settings.",
+                sessionId: activeSessionId,
+                code: FlowErrorCode.handsFreeModeDisabled.rawValue,
+                recoverable: true,
+                recommendedAction: "Enable hands-free mode in settings."
+            )
+            return
+        }
+
+        handsFreeModeToggleCount += 1
+        if isListening {
+            stopHandsFreeDictation(reason: .userRelease)
+        } else {
+            startHandsFreeDictation(
+                triggerSource: triggerSource,
+                targetAppBundleId: targetAppBundleId
+            )
+        }
+    }
+
+    public func startHandsFreeDictation(
+        triggerSource: DictationTriggerSource = .ui,
+        targetAppBundleId: String? = nil
+    ) {
+        guard handsFreeModeEnabled else {
+            handsFreeModeState = .failed
+            handsFreeModeMessage = "Hands-free mode is disabled. Enable it in Dictation settings."
+            setError(
+                "Hands-free mode is disabled. Enable it in Dictation settings.",
+                sessionId: activeSessionId,
+                code: FlowErrorCode.handsFreeModeDisabled.rawValue,
+                recoverable: true,
+                recommendedAction: "Enable hands-free mode in settings."
+            )
+            return
+        }
+
+        guard !isListening else {
+            handsFreeModeState = .listening
+            handsFreeModeMessage = "Hands-free dictation is active. Press the trigger again to stop."
+            return
+        }
+
+        startDictation(
+            triggerSource: triggerSource,
+            targetAppBundleId: targetAppBundleId
+        )
+        if isListening {
+            handsFreeModeState = .listening
+            handsFreeModeMessage = "Hands-free dictation is active. Press the trigger again to stop."
+        } else {
+            handsFreeModeState = .failed
+            handsFreeModeMessage = lastError ?? "Unable to start hands-free dictation."
+        }
+    }
+
+    public func stopHandsFreeDictation(reason: DictationStopReason = .userRelease) {
+        guard handsFreeModeEnabled else {
+            handsFreeModeState = .disabled
+            handsFreeModeMessage = "Hands-free mode is disabled."
+            return
+        }
+
+        guard isListening else {
+            handsFreeModeState = .failed
+            handsFreeModeMessage = "No active hands-free session to stop."
+            setError(
+                "No active hands-free session to stop.",
+                sessionId: activeSessionId,
+                code: FlowErrorCode.sessionNotActive.rawValue,
+                recoverable: true,
+                recommendedAction: "Start hands-free dictation before stopping."
+            )
+            return
+        }
+
+        stopDictation(reason: reason)
+        if currentErrorEvent != nil || insertionState == .failed || finalTranscriptCommitState == .failed {
+            handsFreeModeState = .failed
+            handsFreeModeMessage = lastError ?? "Hands-free session ended with an issue."
+        } else {
+            handsFreeModeState = .success
+            handsFreeModeMessage = "Hands-free session completed."
+        }
     }
 
     public func stopDictation(reason: DictationStopReason = .userRelease) {
@@ -759,6 +870,10 @@ public final class AppContainer: ObservableObject {
             recoverable: true,
             recommendedAction: "Retry dictation."
         )
+        if handsFreeModeEnabled && !isHoldToTalkActive {
+            handsFreeModeState = .failed
+            handsFreeModeMessage = "Hands-free session was interrupted. Retry when ready."
+        }
         if quickEntryPanelState == .dictating {
             quickEntryPanelState = .error
             quickEntryActionState = .failed
@@ -935,6 +1050,37 @@ public final class AppContainer: ObservableObject {
             successMessage: "Hold-to-talk settings saved.",
             failureMessage: "Unable to save hold-to-talk settings.",
             diagnosticsKey: "config.update.holdToTalkEnabled:\(isEnabled)"
+        )
+    }
+
+    public func setHandsFreeModeEnabled(_ isEnabled: Bool) {
+        let wasEnabled = handsFreeModeEnabled
+        handsFreeModeEnabled = isEnabled
+
+        if !isEnabled {
+            if wasEnabled && isListening && !isHoldToTalkActive {
+                stopDictation(reason: .userCancel)
+            }
+            handsFreeModeState = .disabled
+            handsFreeModeMessage = "Hands-free mode is disabled."
+        } else if isListening {
+            handsFreeModeState = .listening
+            handsFreeModeMessage = "Hands-free dictation is active. Press the trigger again to stop."
+        } else {
+            handsFreeModeState = .ready
+            handsFreeModeMessage = "Hands-free mode is ready. Press the trigger once to start."
+        }
+
+        var config = configStore.config
+        config.handsFreeModeEnabled = isEnabled
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(handsFreeModeEnabled: isEnabled),
+            savingMessage: "Saving hands-free mode settings...",
+            successMessage: "Hands-free mode settings saved.",
+            failureMessage: "Unable to save hands-free mode settings.",
+            diagnosticsKey: "config.update.handsFreeModeEnabled:\(isEnabled)"
         )
     }
 
@@ -1457,6 +1603,9 @@ public final class AppContainer: ObservableObject {
         case .holdToTalkDisabled:
             setHoldToTalkEnabled(true)
             return true
+        case .handsFreeModeDisabled:
+            setHandsFreeModeEnabled(true)
+            return true
         case .permissionOpenSettingsFailed:
             if let kind = missingPermissions.first {
                 openPermissionSettings(for: kind)
@@ -1517,6 +1666,15 @@ public final class AppContainer: ObservableObject {
     public func clearError() {
         lastError = nil
         currentErrorEvent = nil
+        if handsFreeModeEnabled && handsFreeModeState == .failed {
+            if isListening {
+                handsFreeModeState = .listening
+                handsFreeModeMessage = "Hands-free dictation is active. Press the trigger again to stop."
+            } else {
+                handsFreeModeState = .ready
+                handsFreeModeMessage = "Hands-free mode is ready. Press the trigger once to start."
+            }
+        }
         switch sessionState {
         case .failed:
             if let sessionId = activeSessionId, isListening {

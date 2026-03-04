@@ -25,9 +25,17 @@ struct FlowApp: App {
         hotkeyMonitor = GlobalHotkeyMonitor(
             onPress: {
                 let targetApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-                appContainer.beginHoldToTalk(triggerSource: .hotkey, targetAppBundleId: targetApp)
+                if appContainer.handsFreeModeEnabled {
+                    appContainer.toggleHandsFreeDictation(
+                        triggerSource: .hotkey,
+                        targetAppBundleId: targetApp
+                    )
+                } else {
+                    appContainer.beginHoldToTalk(triggerSource: .hotkey, targetAppBundleId: targetApp)
+                }
             },
             onRelease: {
+                guard !appContainer.handsFreeModeEnabled else { return }
                 appContainer.endHoldToTalk(reason: .userRelease)
             }
         )

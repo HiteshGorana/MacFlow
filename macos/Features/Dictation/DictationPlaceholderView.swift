@@ -23,6 +23,15 @@ public struct DictationPlaceholderView: View {
             .accessibilityLabel("Enable hold to talk dictation")
 
             Toggle(
+                "Enable Optional Hands-Free Mode",
+                isOn: Binding(
+                    get: { container.handsFreeModeEnabled },
+                    set: { container.setHandsFreeModeEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Enable optional hands free mode")
+
+            Toggle(
                 "Enable Real-Time Partial Transcription",
                 isOn: Binding(
                     get: { container.partialTranscriptionEnabled },
@@ -63,6 +72,16 @@ public struct DictationPlaceholderView: View {
 
             Text(statusDescription)
                 .foregroundStyle(.secondary)
+
+            VStack(alignment: .leading, spacing: 6) {
+                StatusPill(title: handsFreeTitle, tone: handsFreeTone)
+                    .accessibilityValue(handsFreeDescription)
+
+                Text(handsFreeDescription)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Hands-free mode status")
+            }
 
             VStack(alignment: .leading, spacing: 6) {
                 StatusPill(title: coachingTitle, tone: coachingTone)
@@ -123,24 +142,40 @@ public struct DictationPlaceholderView: View {
             }
 
             HStack(spacing: 10) {
-                HoldToTalkButton(
-                    isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
-                    isActive: container.isHoldToTalkActive,
-                    onPress: { container.beginHoldToTalk(triggerSource: .ui) },
-                    onRelease: { container.endHoldToTalk(reason: .userRelease) }
-                )
-                .frame(maxWidth: 220)
-
-                Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
-                    if container.isHoldToTalkActive {
-                        container.endHoldToTalk(reason: .userRelease)
-                    } else {
-                        container.beginHoldToTalk(triggerSource: .hotkey)
+                if container.handsFreeModeEnabled {
+                    Button(container.isListening ? "Stop Hands-Free" : "Start Hands-Free") {
+                        container.toggleHandsFreeDictation(triggerSource: .ui)
                     }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!container.missingPermissions.isEmpty)
+                    .accessibilityLabel("Toggle hands free dictation")
+
+                    Button(container.isListening ? "Stop Trigger" : "Start Trigger") {
+                        container.toggleHandsFreeDictation(triggerSource: .hotkey)
+                    }
+                    .keyboardShortcut(.space, modifiers: [.command, .shift])
+                    .accessibilityLabel("Keyboard hands-free trigger")
+                    .help("Command+Shift+Space to toggle hands-free dictation.")
+                } else {
+                    HoldToTalkButton(
+                        isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
+                        isActive: container.isHoldToTalkActive,
+                        onPress: { container.beginHoldToTalk(triggerSource: .ui) },
+                        onRelease: { container.endHoldToTalk(reason: .userRelease) }
+                    )
+                    .frame(maxWidth: 220)
+
+                    Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
+                        if container.isHoldToTalkActive {
+                            container.endHoldToTalk(reason: .userRelease)
+                        } else {
+                            container.beginHoldToTalk(triggerSource: .hotkey)
+                        }
+                    }
+                    .keyboardShortcut(.space, modifiers: [.command, .shift])
+                    .accessibilityLabel("Keyboard hold-to-talk trigger")
+                    .help("Command+Shift+Space to start and release trigger in bootstrap mode.")
                 }
-                .keyboardShortcut(.space, modifiers: [.command, .shift])
-                .accessibilityLabel("Keyboard hold-to-talk trigger")
-                .help("Command+Shift+Space to start and release trigger in bootstrap mode.")
 
                 Button("Simulate Interruption") {
                     container.handleInterruption()
@@ -319,11 +354,17 @@ public struct DictationPlaceholderView: View {
     private var statusDescription: String {
         switch container.sessionState {
         case .idle:
+            if container.handsFreeModeEnabled {
+                return "Hands-free mode is enabled. Press the trigger once to start and once to stop."
+            }
             if !container.holdToTalkEnabled {
                 return "Hold-to-talk is disabled. Enable it to start press-and-hold dictation."
             }
             return "No active dictation session. Press and hold the trigger to dictate."
         case .listening(let sessionId):
+            if container.handsFreeModeEnabled {
+                return "Hands-free dictation is active for session \(sessionId.uuidString). Press trigger to stop."
+            }
             if container.isHoldToTalkActive {
                 return "Hold trigger active for session \(sessionId.uuidString). Release to stop."
             }
@@ -345,6 +386,52 @@ public struct DictationPlaceholderView: View {
             return "Final Transcript Committed"
         case .failed:
             return "Final Commit Failed"
+        }
+    }
+
+    private var handsFreeTitle: String {
+        switch container.handsFreeModeState {
+        case .disabled:
+            return "Hands-Free Disabled"
+        case .ready:
+            return "Hands-Free Ready"
+        case .listening:
+            return "Hands-Free Listening"
+        case .success:
+            return "Hands-Free Session Complete"
+        case .failed:
+            return "Hands-Free Attention Required"
+        }
+    }
+
+    private var handsFreeTone: StatusPill.Tone {
+        switch container.handsFreeModeState {
+        case .disabled, .ready:
+            return .neutral
+        case .listening:
+            return .active
+        case .success:
+            return .success
+        case .failed:
+            return .error
+        }
+    }
+
+    private var handsFreeDescription: String {
+        if let message = container.handsFreeModeMessage, !message.isEmpty {
+            return message
+        }
+        switch container.handsFreeModeState {
+        case .disabled:
+            return "Hands-free mode is disabled."
+        case .ready:
+            return "Press the trigger once to start and once to stop."
+        case .listening:
+            return "Hands-free dictation is active."
+        case .success:
+            return "Hands-free session completed."
+        case .failed:
+            return "Hands-free session needs attention."
         }
     }
 
@@ -464,6 +551,9 @@ public struct DictationPlaceholderView: View {
 
         switch container.finalTranscriptCommitState {
         case .idle:
+            if container.handsFreeModeEnabled {
+                return "Press trigger again to stop and commit the final transcript."
+            }
             return "Release the trigger to commit the final transcript."
         case .pending:
             return "Preparing stable final text."

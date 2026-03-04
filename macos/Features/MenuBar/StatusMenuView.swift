@@ -17,25 +17,42 @@ public struct StatusMenuView: View {
                     ? (container.isListening ? .active : .neutral) : .error
             )
 
-            HoldToTalkButton(
-                idleTitle: "Hold to Talk",
-                activeTitle: "Release to Stop",
-                isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
-                isActive: container.isHoldToTalkActive,
-                onPress: { container.beginHoldToTalk(triggerSource: .ui) },
-                onRelease: { container.endHoldToTalk(reason: .userRelease) }
-            )
-
-            Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
-                if container.isHoldToTalkActive {
-                    container.endHoldToTalk(reason: .userRelease)
-                } else {
-                    container.beginHoldToTalk(triggerSource: .hotkey)
+            if container.handsFreeModeEnabled {
+                Button(container.isListening ? "Stop Hands-Free" : "Start Hands-Free") {
+                    container.toggleHandsFreeDictation(triggerSource: .ui)
                 }
+                .buttonStyle(.borderedProminent)
+                .disabled(!container.missingPermissions.isEmpty)
+                .accessibilityLabel("Toggle hands free dictation")
+
+                Button(container.isListening ? "Stop Trigger" : "Start Trigger") {
+                    container.toggleHandsFreeDictation(triggerSource: .hotkey)
+                }
+                .keyboardShortcut(.space, modifiers: [.command, .shift])
+                .disabled(!container.missingPermissions.isEmpty)
+                .font(.caption)
+                .accessibilityLabel("Keyboard hands free trigger")
+            } else {
+                HoldToTalkButton(
+                    idleTitle: "Hold to Talk",
+                    activeTitle: "Release to Stop",
+                    isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
+                    isActive: container.isHoldToTalkActive,
+                    onPress: { container.beginHoldToTalk(triggerSource: .ui) },
+                    onRelease: { container.endHoldToTalk(reason: .userRelease) }
+                )
+
+                Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
+                    if container.isHoldToTalkActive {
+                        container.endHoldToTalk(reason: .userRelease)
+                    } else {
+                        container.beginHoldToTalk(triggerSource: .hotkey)
+                    }
+                }
+                .keyboardShortcut(.space, modifiers: [.command, .shift])
+                .disabled(!container.holdToTalkEnabled || !container.missingPermissions.isEmpty)
+                .font(.caption)
             }
-            .keyboardShortcut(.space, modifiers: [.command, .shift])
-            .disabled(!container.holdToTalkEnabled || !container.missingPermissions.isEmpty)
-            .font(.caption)
 
             if !container.missingPermissions.isEmpty {
                 Text(
@@ -96,6 +113,13 @@ public struct StatusMenuView: View {
                     .font(.caption2)
                     .foregroundStyle(confidenceStatusColor)
                     .accessibilityLabel("Confidence highlighting status")
+            }
+
+            if container.handsFreeModeEnabled || container.handsFreeModeState != .disabled {
+                Text(handsFreeStatusText)
+                    .font(.caption2)
+                    .foregroundStyle(handsFreeStatusColor)
+                    .accessibilityLabel("Hands free mode status")
             }
 
             if container.adaptiveTriggerCoachingEnabled {
@@ -278,6 +302,37 @@ public struct StatusMenuView: View {
         case .disabled, .idle:
             return .secondary
         case .active:
+            return .blue
+        case .success:
+            return .green
+        case .failed:
+            return .red
+        }
+    }
+
+    private var handsFreeStatusText: String {
+        if let message = container.handsFreeModeMessage, !message.isEmpty {
+            return message
+        }
+        switch container.handsFreeModeState {
+        case .disabled:
+            return "Hands-free mode disabled."
+        case .ready:
+            return "Hands-free mode ready."
+        case .listening:
+            return "Hands-free dictation active."
+        case .success:
+            return "Hands-free session completed."
+        case .failed:
+            return "Hands-free session failed."
+        }
+    }
+
+    private var handsFreeStatusColor: Color {
+        switch container.handsFreeModeState {
+        case .disabled, .ready:
+            return .secondary
+        case .listening:
             return .blue
         case .success:
             return .green

@@ -99,10 +99,11 @@ Enabled by default with persisted user preference, clear active/success/failure 
 Offer contextual tips when users repeatedly trigger short failed sessions.
 Enabled by default with persisted settings, explicit coaching states (`monitoring`, `tipAvailable`, `resolved`, `failed`), and dismissible in-product guidance.
 
-## Later (Exploratory)
-
 ### 20. Optional Hands-Free Mode
-Provide non-default hands-free dictation mode after v1 reliability goals are met.
+Provide non-default hands-free dictation mode using trigger toggle start/stop behavior.
+Ship disabled by default with explicit states (`disabled`, `ready`, `listening`, `success`, `failed`) and retain hold-to-talk as the default interaction model.
+
+## Later (Exploratory)
 
 ## Non-Goals
 - Electron or any cross-platform shell

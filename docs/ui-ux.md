@@ -15,8 +15,7 @@ Design direction combines:
 
 ## 3. Release Scope
 - `v1`: menu bar app (including recent snippets), floating dictation bar, settings window, onboarding/recovery UX.
-- `v1.1`: quick entry panel, post-insert undo, confidence-based transcript decoration, and adaptive trigger coaching.
-- `later`: optional hands-free mode.
+- `v1.1`: quick entry panel, post-insert undo, confidence-based transcript decoration, adaptive trigger coaching, and optional hands-free mode.
 
 ## 4. Core UI Surfaces
 
@@ -54,6 +53,7 @@ Tabs:
 
 ## 6. Interaction Rules
 - Default input model is hold-to-talk.
+- Optional hands-free mode remains off by default and must be explicitly enabled by user.
 - Low-confidence words should be visually distinct (high-contrast accent + optional underline) without obscuring readability.
 - Show success only after `insertion.result` confirms success.
 - Never silently overwrite selected content.

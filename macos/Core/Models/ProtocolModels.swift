@@ -32,6 +32,7 @@ public struct ConfigPatch: Sendable, Equatable {
     public var preferOnDeviceRecognition: Bool?
     public var performanceProfile: PerformanceProfile?
     public var holdToTalkEnabled: Bool?
+    public var handsFreeModeEnabled: Bool?
     public var partialTranscriptionEnabled: Bool?
     public var adaptiveTriggerCoachingEnabled: Bool?
     public var confidenceHighlightingEnabled: Bool?
@@ -48,6 +49,7 @@ public struct ConfigPatch: Sendable, Equatable {
         preferOnDeviceRecognition: Bool? = nil,
         performanceProfile: PerformanceProfile? = nil,
         holdToTalkEnabled: Bool? = nil,
+        handsFreeModeEnabled: Bool? = nil,
         partialTranscriptionEnabled: Bool? = nil,
         adaptiveTriggerCoachingEnabled: Bool? = nil,
         confidenceHighlightingEnabled: Bool? = nil,
@@ -63,6 +65,7 @@ public struct ConfigPatch: Sendable, Equatable {
         self.preferOnDeviceRecognition = preferOnDeviceRecognition
         self.performanceProfile = performanceProfile
         self.holdToTalkEnabled = holdToTalkEnabled
+        self.handsFreeModeEnabled = handsFreeModeEnabled
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
         self.adaptiveTriggerCoachingEnabled = adaptiveTriggerCoachingEnabled
         self.confidenceHighlightingEnabled = confidenceHighlightingEnabled

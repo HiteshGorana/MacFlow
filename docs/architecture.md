@@ -10,6 +10,7 @@ The app must provide fast transcript feedback, predictable resource usage, and r
 - Baseline OS target: macOS 14+.
 - Speech runtime: Apple Speech only (`SFSpeechRecognizer` + `AVAudioEngine`).
 - UX default: hold-to-talk, partial + final transcription, Accessibility-first insertion.
+  Optional hands-free mode remains user opt-in (disabled by default).
 - Recognition policy: on-device preferred by default.
 
 Out of scope:
@@ -78,6 +79,7 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
     Menu bar reuse path supports one-click snippet copy via local clipboard fallback service.
 11. `dictation.stop` clears recognition/audio resources safely.
 12. Adaptive trigger coaching evaluates short failed sessions and surfaces tips only after threshold breaches.
+13. Optional hands-free mode reuses the global trigger as a start/stop toggle when enabled.
 
 ## 8. Compatibility Matrix
 - Apple Silicon + macOS 14+: fully supported target.

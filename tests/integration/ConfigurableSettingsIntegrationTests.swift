@@ -50,9 +50,10 @@ func runConfigurableSettingsIntegrationChecks() {
     firstPath.setHoldToTalkEnabled(false)
     firstPath.setConfidenceHighlightingEnabled(false)
     firstPath.setAdaptiveTriggerCoachingEnabled(false)
+    firstPath.setHandsFreeModeEnabled(true)
 
     assert(firstPath.settingsPersistenceState == .saved)
-    assert(firstPath.settingsUpdateCount >= 5)
+    assert(firstPath.settingsUpdateCount >= 6)
 
     let secondSpeech = StubSpeechService(languageCode: "en-US")
     let secondInsertion = StubInsertionService()
@@ -70,15 +71,15 @@ func runConfigurableSettingsIntegrationChecks() {
     assert(secondPath.languageCode == "en-IN")
     assert(secondPath.preferOnDeviceRecognition == false)
     assert(secondPath.holdToTalkEnabled == false)
+    assert(secondPath.handsFreeModeEnabled == true)
     assert(secondPath.confidenceHighlightingEnabled == false)
     assert(secondPath.adaptiveTriggerCoachingEnabled == false)
     assert(secondSpeech.languageCode == "en-IN")
     assert(secondSpeech.prefersOnDeviceRecognition == false)
 
-    secondPath.setHoldToTalkEnabled(true)
-    secondPath.beginHoldToTalk(triggerSource: .hotkey)
+    secondPath.toggleHandsFreeDictation(triggerSource: .hotkey)
     secondSpeech.simulatePartialTranscript(text: "persisted settings integration", stability: 0.83)
-    secondPath.endHoldToTalk(reason: .userRelease)
+    secondPath.toggleHandsFreeDictation(triggerSource: .hotkey)
 
     assert(secondPath.lastTranscript == "persisted settings integration")
     assert(secondInsertion.insertedValues.last == "persisted settings integration")

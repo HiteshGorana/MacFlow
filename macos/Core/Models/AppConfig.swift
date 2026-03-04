@@ -5,6 +5,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var preferOnDeviceRecognition: Bool
     public var performanceProfile: PerformanceProfile
     public var holdToTalkEnabled: Bool
+    public var handsFreeModeEnabled: Bool
     public var partialTranscriptionEnabled: Bool
     public var adaptiveTriggerCoachingEnabled: Bool
     public var confidenceHighlightingEnabled: Bool
@@ -21,6 +22,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         preferOnDeviceRecognition: Bool = true,
         performanceProfile: PerformanceProfile = .balanced,
         holdToTalkEnabled: Bool = true,
+        handsFreeModeEnabled: Bool = false,
         partialTranscriptionEnabled: Bool = true,
         adaptiveTriggerCoachingEnabled: Bool = true,
         confidenceHighlightingEnabled: Bool = true,
@@ -36,6 +38,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.preferOnDeviceRecognition = preferOnDeviceRecognition
         self.performanceProfile = performanceProfile
         self.holdToTalkEnabled = holdToTalkEnabled
+        self.handsFreeModeEnabled = handsFreeModeEnabled
         self.partialTranscriptionEnabled = partialTranscriptionEnabled
         self.adaptiveTriggerCoachingEnabled = adaptiveTriggerCoachingEnabled
         self.confidenceHighlightingEnabled = confidenceHighlightingEnabled
@@ -53,6 +56,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         case preferOnDeviceRecognition
         case performanceProfile
         case holdToTalkEnabled
+        case handsFreeModeEnabled
         case partialTranscriptionEnabled
         case adaptiveTriggerCoachingEnabled
         case confidenceHighlightingEnabled
@@ -74,6 +78,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.performanceProfile =
             try container.decodeIfPresent(PerformanceProfile.self, forKey: .performanceProfile) ?? .balanced
         self.holdToTalkEnabled = try container.decodeIfPresent(Bool.self, forKey: .holdToTalkEnabled) ?? true
+        self.handsFreeModeEnabled = try container.decodeIfPresent(Bool.self, forKey: .handsFreeModeEnabled) ?? false
         self.partialTranscriptionEnabled =
             try container.decodeIfPresent(Bool.self, forKey: .partialTranscriptionEnabled) ?? true
         self.adaptiveTriggerCoachingEnabled =
