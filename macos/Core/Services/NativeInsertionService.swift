@@ -8,13 +8,26 @@ public final class NativeInsertionService:
     TargetedInsertionService,
     FallbackInsertionService
 {
+    private static let appSearchDirectories: [URL] = [
+        URL(fileURLWithPath: "/Applications", isDirectory: true),
+        URL(fileURLWithPath: "/System/Applications", isDirectory: true),
+        URL(fileURLWithPath: "/System/Applications/Utilities", isDirectory: true),
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications", isDirectory: true),
+    ]
+
+    private static let dynamicallyDiscoveredBundleIDs: Set<String> = {
+        loadInstalledBundleIDs()
+    }()
+
     private static let pastePreferredBundleIDs: Set<String> = [
         "com.apple.terminal",
         "com.googlecode.iterm2",
         "dev.warp.warp-stable",
         "com.github.wez.wezterm",
         "net.kovidgoyal.kitty",
-        "io.alacritty"
+        "io.alacritty",
+        "dev.zed.zed",
+        "com.google.antigravity",
     ]
 
     public init() {}
@@ -65,7 +78,17 @@ public final class NativeInsertionService:
 
     public static func prefersPasteInsertion(for targetAppBundleId: String?) -> Bool {
         guard let targetAppBundleId else { return false }
-        return pastePreferredBundleIDs.contains(targetAppBundleId.lowercased())
+        let normalized = targetAppBundleId.lowercased()
+        if isFlowBundleIdentifier(normalized) {
+            return false
+        }
+        if pastePreferredBundleIDs.contains(normalized) {
+            return true
+        }
+        if normalized.hasPrefix("dev.zed.") {
+            return true
+        }
+        return dynamicallyDiscoveredBundleIDs.contains(normalized)
     }
 
     private func insertViaFocusedElement(_ text: String, targetAppBundleId: String?) throws -> Bool {
@@ -183,6 +206,38 @@ public final class NativeInsertionService:
             return targetAppBundleId
         }
         return NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+    }
+
+    private static func isFlowBundleIdentifier(_ bundleId: String) -> Bool {
+        let normalized = bundleId.lowercased()
+        if let appBundleId = Bundle.main.bundleIdentifier?.lowercased(), normalized == appBundleId {
+            return true
+        }
+        return normalized == "com.flowapp.dev"
+    }
+
+    private static func loadInstalledBundleIDs() -> Set<String> {
+        let fileManager = FileManager.default
+        var bundleIDs = Set<String>()
+
+        for root in appSearchDirectories where fileManager.fileExists(atPath: root.path) {
+            guard let enumerator = fileManager.enumerator(
+                at: root,
+                includingPropertiesForKeys: [.isDirectoryKey, .isPackageKey],
+                options: [.skipsHiddenFiles, .skipsPackageDescendants]
+            ) else {
+                continue
+            }
+
+            for case let url as URL in enumerator {
+                guard url.pathExtension.lowercased() == "app" else { continue }
+                if let bundleId = Bundle(url: url)?.bundleIdentifier?.lowercased(), !bundleId.isEmpty {
+                    bundleIDs.insert(bundleId)
+                }
+            }
+        }
+
+        return bundleIDs
     }
 
     private func sendShortcut(
