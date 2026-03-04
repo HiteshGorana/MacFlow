@@ -91,6 +91,30 @@ func runHoldToTalkDictationUnitChecks() {
     } else {
         assertionFailure("Expected permissions_missing error for hold-to-talk with blocked permission")
     }
+
+    let waveformService = StubSpeechService()
+    let waveformPath = AppContainer(
+        speechService: waveformService,
+        insertionService: StubInsertionService(),
+        permissionService: StubPermissionService(),
+        diagnosticsService: LocalDiagnosticsService(),
+        configStore: InMemoryConfigStore(config: .init(holdToTalkEnabled: true))
+    )
+
+    assert(waveformPath.waveformSamples.count == 11)
+    assert(waveformPath.waveformSamples.allSatisfy { abs($0 - 0.1) < 0.0001 })
+    waveformService.simulateInputAudioLevel(0.9)
+    assert(waveformPath.inputAudioLevel == 0)
+
+    waveformPath.beginHoldToTalk()
+    waveformService.simulateInputAudioLevel(0.65)
+    assert(waveformPath.inputAudioLevel > 0)
+    assert((waveformPath.waveformSamples.last ?? 0) > 0.1)
+    assert(waveformPath.isHoldToTalkFinalizingWaveformVisible == false)
+    waveformPath.endHoldToTalk(reason: .userRelease)
+    assert(waveformPath.inputAudioLevel == 0)
+    assert(waveformPath.waveformSamples.allSatisfy { abs($0 - 0.1) < 0.0001 })
+    assert(waveformPath.isHoldToTalkFinalizingWaveformVisible == false)
 }
 
 private let _holdToTalkDictationUnitChecksExecuted: Void = {

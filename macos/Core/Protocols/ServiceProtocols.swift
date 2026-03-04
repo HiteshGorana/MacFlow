@@ -35,6 +35,10 @@ public protocol ConfidenceMetadataStreamingService: AnyObject {
     var transcriptConfidenceHandler: ((String, Double, [TranscriptConfidenceSpan]) -> Void)? { get set }
 }
 
+public protocol AudioLevelStreamingSpeechService: AnyObject {
+    var inputAudioLevelHandler: ((Double) -> Void)? { get set }
+}
+
 public protocol DictationStopTailCaptureConfigurableSpeechService: AnyObject {
     var stopTailCaptureDelayMs: Int { get }
 }

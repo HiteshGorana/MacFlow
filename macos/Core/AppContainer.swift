@@ -67,7 +67,10 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var fallbackInsertCount = 0
     @Published public private(set) var fallbackCopyCount = 0
     @Published public private(set) var isHoldToTalkActive = false
+    @Published public private(set) var isHoldToTalkFinalizingWaveformVisible = false
     @Published public private(set) var lastHoldToTalkDurationMs: Int?
+    @Published public private(set) var inputAudioLevel = 0.0
+    @Published public private(set) var waveformSamples: [Double] = Array(repeating: 0.1, count: 11)
     @Published public private(set) var partialTranscript = ""
     @Published public private(set) var partialTranscriptStability: Double?
     @Published public private(set) var partialUpdateCount = 0
@@ -118,6 +121,8 @@ public final class AppContainer: ObservableObject {
     private let adaptiveTriggerRules = AdaptiveTriggerCoachingRuleSet.v1
     private let confidenceSpanMinStability = 0.9
     private let performanceBudget = PerformanceBudget.v1
+    private let waveformSampleCount = 11
+    private let waveformIdleLevel = 0.1
     private var holdToTalkStartedAtMs: Int64?
     private var dictationStartedAtMs: Int64?
     private var activeTargetAppBundleId: String?
@@ -177,6 +182,11 @@ public final class AppContainer: ObservableObject {
                 self?.handlePartialTranscript(text, stability: stability, confidenceSpans: nil)
             }
         }
+        if let audioLevelStreaming = speechService as? AudioLevelStreamingSpeechService {
+            audioLevelStreaming.inputAudioLevelHandler = { [weak self] level in
+                self?.handleInputAudioLevel(level)
+            }
+        }
 
         if handsFreeModeEnabled {
             handsFreeModeState = .ready
@@ -207,6 +217,7 @@ public final class AppContainer: ObservableObject {
         runPrivacyRetentionMaintenanceInternal(reportFailure: false, successMessageOverride: nil)
         refreshPerformanceBaselineInternal(silentSuccess: true)
         refreshPostInsertUndoState()
+        resetWaveformState()
     }
 
     public func startDictation(
@@ -257,6 +268,8 @@ public final class AppContainer: ObservableObject {
         )
         appendCommand(.dictationStart(startCommand))
         activeTargetAppBundleId = nil
+        isHoldToTalkFinalizingWaveformVisible = false
+        resetWaveformState()
 
         do {
             try speechService.startDictation()
@@ -291,6 +304,7 @@ public final class AppContainer: ObservableObject {
             diagnosticsService.log(.info("dictation.start:\(sessionId.uuidString)"))
             refreshPerformanceBaselineInternal(silentSuccess: true)
         } catch {
+            resetWaveformState()
             setError(
                 "Unable to start dictation: \(error.localizedDescription)",
                 sessionId: sessionId,
@@ -324,6 +338,7 @@ public final class AppContainer: ObservableObject {
         guard !isListening else { return }
 
         isHoldToTalkActive = true
+        isHoldToTalkFinalizingWaveformVisible = false
         pendingHoldToTalkStopWorkItem?.cancel()
         pendingHoldToTalkStopWorkItem = nil
         holdToTalkStartedAtMs = currentTimestampMs()
@@ -333,6 +348,7 @@ public final class AppContainer: ObservableObject {
         if !isListening {
             isHoldToTalkActive = false
             holdToTalkStartedAtMs = nil
+            isHoldToTalkFinalizingWaveformVisible = false
         }
     }
 
@@ -346,6 +362,7 @@ public final class AppContainer: ObservableObject {
         holdToTalkStartedAtMs = nil
 
         guard isListening else { return }
+        isHoldToTalkFinalizingWaveformVisible = reason == .userRelease
         if reason == .userRelease,
             let captureConfig = speechService as? DictationStopTailCaptureConfigurableSpeechService,
             captureConfig.stopTailCaptureDelayMs > 0
@@ -363,6 +380,9 @@ public final class AppContainer: ObservableObject {
                 execute: workItem
             )
             return
+        }
+        if reason != .userRelease {
+            isHoldToTalkFinalizingWaveformVisible = false
         }
         stopDictation(reason: reason)
     }
@@ -511,11 +531,13 @@ public final class AppContainer: ObservableObject {
             finalTranscriptCommitState = .idle
             finalTranscriptCommitMessage = nil
         }
+        isHoldToTalkFinalizingWaveformVisible = isHoldToTalkFinalizingWaveformVisible && shouldCommitFinalTranscript
 
         isListening = false
         activeSessionId = nil
         lastCompletedSessionId = sessionId
         sessionState = .completed(sessionId: sessionId)
+        resetWaveformState()
 
         updateAdaptiveTriggerCoaching(
             stopReason: reason,
@@ -683,6 +705,13 @@ public final class AppContainer: ObservableObject {
         return false
     }
 
+    public func handleInputAudioLevel(_ level: Double) {
+        guard isListening else { return }
+        let clamped = min(max(level, 0), 1)
+        inputAudioLevel = clamped
+        waveformSamples = appendWaveformSample(normalizedWaveformLevel(from: clamped))
+    }
+
     public func handlePartialTranscript(
         _ text: String,
         stability: Double,
@@ -752,6 +781,7 @@ public final class AppContainer: ObservableObject {
         guard !normalizedText.isEmpty else {
             finalTranscriptCommitState = .idle
             finalTranscriptCommitMessage = "No final transcript captured."
+            isHoldToTalkFinalizingWaveformVisible = false
             clearPartialTranscriptState(resetLatency: false)
             diagnosticsService.log(.info("transcript.final.skipped_empty"))
             return
@@ -759,6 +789,7 @@ public final class AppContainer: ObservableObject {
 
         let sessionId = sessionIdOverride ?? resolvedSessionIdForEvent()
         guard !finalizedSessionIds.contains(sessionId) else {
+            isHoldToTalkFinalizingWaveformVisible = false
             clearPartialTranscriptState(resetLatency: false)
             diagnosticsService.log(.info("transcript.final.duplicate_ignored:\(sessionId.uuidString)"))
             return
@@ -803,6 +834,7 @@ public final class AppContainer: ObservableObject {
             lastCompletedSessionId = sessionId
             finalTranscriptCommitState = .committed
             finalTranscriptCommitMessage = "Final transcript committed to history."
+            isHoldToTalkFinalizingWaveformVisible = false
             if quickEntryPanelState == .dictating {
                 quickEntryDraftText = normalizedText
                 quickEntryPanelState = .reviewing
@@ -826,6 +858,7 @@ public final class AppContainer: ObservableObject {
             isAutoCommit: isAutoCommit,
             updatesFinalCommitState: true
         )
+        isHoldToTalkFinalizingWaveformVisible = false
     }
 
     @discardableResult
@@ -850,6 +883,7 @@ public final class AppContainer: ObservableObject {
     public func handleInterruption(
         message: String = "Dictation was interrupted. Your transcript has been preserved."
     ) {
+        isHoldToTalkFinalizingWaveformVisible = false
         let interruptedSessionId = activeSessionId
         if interruptedSessionId != nil, isListening {
             stopDictation(reason: .interruption)
@@ -861,6 +895,7 @@ public final class AppContainer: ObservableObject {
             holdToTalkStartedAtMs = nil
             clearPartialTranscriptState(resetLatency: false)
             dictationStartedAtMs = nil
+            resetWaveformState()
         }
 
         setError(
@@ -2586,6 +2621,29 @@ public final class AppContainer: ObservableObject {
                 confidence: span.confidence
             )
         }
+    }
+
+    private func appendWaveformSample(_ sample: Double) -> [Double] {
+        var next = waveformSamples
+        if next.count != waveformSampleCount {
+            next = Array(repeating: waveformIdleLevel, count: waveformSampleCount)
+        }
+        if !next.isEmpty {
+            next.removeFirst()
+        }
+        next.append(sample)
+        return next
+    }
+
+    private func normalizedWaveformLevel(from inputLevel: Double) -> Double {
+        let clamped = min(max(inputLevel, 0), 1)
+        let curved = pow(clamped, 0.68)
+        return max(waveformIdleLevel, min(1, curved))
+    }
+
+    private func resetWaveformState() {
+        inputAudioLevel = 0
+        waveformSamples = Array(repeating: waveformIdleLevel, count: waveformSampleCount)
     }
 
     private func clearPartialTranscriptState(resetLatency: Bool) {

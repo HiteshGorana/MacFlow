@@ -7,6 +7,8 @@ import SwiftUI
 struct FlowApp: App {
     @StateObject private var container: AppContainer
     private let hotkeyMonitor: GlobalHotkeyMonitor
+    private let voiceWaveformOverlayCoordinator: VoiceWaveformOverlayCoordinator
+    private let holdToTalkCuePlayer: HoldToTalkCuePlayer
 
     init() {
         let speechService = NativeSpeechService()
@@ -21,6 +23,9 @@ struct FlowApp: App {
             autoFallbackOnInsertionFailure: true
         )
         _container = StateObject(wrappedValue: appContainer)
+        voiceWaveformOverlayCoordinator = VoiceWaveformOverlayCoordinator(container: appContainer)
+        let cuePlayer = HoldToTalkCuePlayer()
+        holdToTalkCuePlayer = cuePlayer
 
         hotkeyMonitor = GlobalHotkeyMonitor(
             onPress: {
@@ -32,11 +37,18 @@ struct FlowApp: App {
                     )
                 } else {
                     appContainer.beginHoldToTalk(triggerSource: .hotkey, targetAppBundleId: targetApp)
+                    if appContainer.isHoldToTalkActive {
+                        cuePlayer.playStartCue()
+                    }
                 }
             },
             onRelease: {
                 guard !appContainer.handsFreeModeEnabled else { return }
+                let shouldPlayStopCue = appContainer.isHoldToTalkActive
                 appContainer.endHoldToTalk(reason: .userRelease)
+                if shouldPlayStopCue {
+                    cuePlayer.playStopCue()
+                }
             }
         )
         hotkeyMonitor.start()

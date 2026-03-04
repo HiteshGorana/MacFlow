@@ -34,7 +34,8 @@ public final class StubSpeechService:
     LanguageConfigurableSpeechService,
     RawAudioStoragePolicyReportingSpeechService,
     PartialTranscriptionStreamingService,
-    ConfidenceMetadataStreamingService
+    ConfidenceMetadataStreamingService,
+    AudioLevelStreamingSpeechService
 {
     private var isActive = false
     private let startShouldFail: Bool
@@ -48,6 +49,7 @@ public final class StubSpeechService:
     public let storesRawAudioByDefault: Bool
     public var partialTranscriptHandler: ((String, Double) -> Void)?
     public var transcriptConfidenceHandler: ((String, Double, [TranscriptConfidenceSpan]) -> Void)?
+    public var inputAudioLevelHandler: ((Double) -> Void)?
 
     public init(
         startShouldFail: Bool = false,
@@ -97,6 +99,11 @@ public final class StubSpeechService:
         } else {
             partialTranscriptHandler?(text, stability)
         }
+    }
+
+    public func simulateInputAudioLevel(_ level: Double) {
+        guard isActive else { return }
+        inputAudioLevelHandler?(level)
     }
 }
 
