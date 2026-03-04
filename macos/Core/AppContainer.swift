@@ -56,6 +56,16 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var quickEntryLastCommittedText = ""
     @Published public private(set) var quickEntryOpenCount = 0
     @Published public private(set) var quickEntryInsertCount = 0
+    @Published public private(set) var textExpanderEnabled: Bool
+    @Published public private(set) var textExpanderRuntimeState: TextExpanderRuntimeState = .disabled
+    @Published public private(set) var textExpanderStatusMessage: String?
+    @Published public private(set) var textExpanderSnippets: [TextExpanderSnippet] = []
+    @Published public private(set) var textExpanderMonitorEventCount = 0
+    @Published public private(set) var textExpanderMatchCount = 0
+    @Published public private(set) var textExpanderSkipCount = 0
+    @Published public private(set) var textExpanderExpansionCount = 0
+    @Published public private(set) var textExpanderLastExpansionLatencyMs: Int?
+    @Published public private(set) var textExpanderLastExpandedTrigger: String?
     @Published public private(set) var accessibilityInsertionEnabled: Bool
     @Published public private(set) var fallbackInsertionEnabled: Bool
     @Published public private(set) var insertionState: InsertionExecutionState = .idle
@@ -115,22 +125,61 @@ public final class AppContainer: ObservableObject {
     public let diagnosticsService: DiagnosticsService
     public let performanceSamplingService: PerformanceSamplingService
     public let configStore: ConfigStore
+    public let textInputMonitorService: TextInputMonitorService
+    public let textExpanderStore: TextExpanderStore
+    public let textExpansionEngine: TextExpansionEngine
     private let maxProtocolHistory = 50
     private let maxErrorHistory = 50
     private let maxRecentSnippetHistory = 3
     private let maxLatencyHistory = 60
+    private let maxTextExpanderInputBufferLength = 128
     private let snippetRetentionWindowMs: Int64 = 86_400_000
     private let postInsertUndoWindowMs: Int64 = 5_000
+    private let textExpanderRecursionSuppressWindowMs: Int64 = 220
+    private static let starterTextExpanderSnippets: [(trigger: String, replacement: String)] = [
+        (":date", "{{date}}"),
+        (":time", "{{time}}"),
+        (":datetime", "{{datetime}}"),
+    ]
+    private static let textExpanderDateFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }()
+    private static let textExpanderTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "HH:mm"
+        return formatter
+    }()
+    private static let textExpanderDateTimeFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.dateFormat = "yyyy-MM-dd HH:mm"
+        return formatter
+    }()
     private let adaptiveTriggerRules = AdaptiveTriggerCoachingRuleSet.v1
     private let confidenceSpanMinStability = 0.9
     private let performanceBudget = PerformanceBudget.v1
     private let waveformSampleCount = 11
     private let waveformIdleLevel = 0.1
+    private let dictationRequiredPermissions: Set<PermissionKind> = [
+        .microphone,
+        .speechRecognition,
+        .accessibility,
+    ]
     private var holdToTalkStartedAtMs: Int64?
     private var dictationStartedAtMs: Int64?
     private var activeTargetAppBundleId: String?
     private var pendingHoldToTalkStopWorkItem: DispatchWorkItem?
     private var fallbackTargetAppBundleId: String?
+    private var textExpanderInputBuffer = ""
+    private var textExpanderSuppressedUntilMs: Int64 = 0
+    private var textExpanderLastObservedAppBundleId: String?
     private var postInsertUndoExpiresAtMs: Int64?
     private var postInsertUndoTargetAppBundleId: String?
     private var lastTranscriptConfidenceValue: Double?
@@ -148,6 +197,9 @@ public final class AppContainer: ObservableObject {
         diagnosticsService: DiagnosticsService = LocalDiagnosticsService(),
         performanceSamplingService: PerformanceSamplingService = NativePerformanceSamplingService(),
         configStore: ConfigStore = InMemoryConfigStore(),
+        textInputMonitorService: TextInputMonitorService = StubTextInputMonitorService(),
+        textExpanderStore: TextExpanderStore = InMemoryTextExpanderStore(),
+        textExpansionEngine: TextExpansionEngine = TextExpansionEngine(),
         autoFallbackOnInsertionFailure: Bool = false,
         timestampProvider: @escaping () -> Int64 = {
             Int64(Date().timeIntervalSince1970 * 1000)
@@ -160,6 +212,9 @@ public final class AppContainer: ObservableObject {
         self.diagnosticsService = diagnosticsService
         self.performanceSamplingService = performanceSamplingService
         self.configStore = configStore
+        self.textInputMonitorService = textInputMonitorService
+        self.textExpanderStore = textExpanderStore
+        self.textExpansionEngine = textExpansionEngine
         self.autoFallbackOnInsertionFailure = autoFallbackOnInsertionFailure
         self.timestampProvider = timestampProvider
         self.appearanceMode = configStore.config.appearanceMode
@@ -176,6 +231,8 @@ public final class AppContainer: ObservableObject {
         self.finalTranscriptCommitEnabled = configStore.config.finalTranscriptCommitEnabled
         self.postInsertUndoEnabled = configStore.config.postInsertUndoEnabled
         self.quickEntryPanelEnabled = configStore.config.quickEntryPanelEnabled
+        self.textExpanderEnabled = configStore.config.textExpanderEnabled
+        self.textExpanderSnippets = textExpanderStore.snippets.sorted(by: Self.snippetSortOrder)
         self.accessibilityInsertionEnabled = configStore.config.accessibilityInsertionEnabled
         self.fallbackInsertionEnabled = configStore.config.fallbackInsertionEnabled
 
@@ -193,6 +250,10 @@ public final class AppContainer: ObservableObject {
                 self?.handleInputAudioLevel(level)
             }
         }
+        self.textInputMonitorService.textInputEventHandler = { [weak self] event in
+            self?.handleTextInputEvent(event)
+        }
+        seedStarterTextExpanderSnippetsIfNeeded()
 
         if handsFreeModeEnabled {
             handsFreeModeState = .ready
@@ -224,6 +285,11 @@ public final class AppContainer: ObservableObject {
         refreshPerformanceBaselineInternal(silentSuccess: true)
         refreshPostInsertUndoState()
         resetWaveformState()
+        refreshTextExpanderRuntimeState()
+    }
+
+    deinit {
+        textInputMonitorService.stopMonitoring()
     }
 
     public func startDictation(
@@ -284,6 +350,7 @@ public final class AppContainer: ObservableObject {
             isListening = true
             sessionState = .listening(sessionId: sessionId)
             dictationStartedAtMs = currentTimestampMs()
+            refreshTextExpanderRuntimeState()
             clearPartialTranscriptState(resetLatency: true)
             if adaptiveTriggerCoachingEnabled, adaptiveTriggerCoachingState != .tipAvailable {
                 adaptiveTriggerCoachingState = .monitoring
@@ -322,6 +389,7 @@ public final class AppContainer: ObservableObject {
                 handsFreeModeState = .failed
                 handsFreeModeMessage = "Unable to start hands-free dictation."
             }
+            refreshTextExpanderRuntimeState()
         }
     }
 
@@ -544,6 +612,7 @@ public final class AppContainer: ObservableObject {
         lastCompletedSessionId = sessionId
         sessionState = .completed(sessionId: sessionId)
         resetWaveformState()
+        refreshTextExpanderRuntimeState()
 
         updateAdaptiveTriggerCoaching(
             stopReason: reason,
@@ -615,6 +684,152 @@ public final class AppContainer: ObservableObject {
             failureMessage: "Unable to save Quick Entry settings.",
             diagnosticsKey: "config.update.quickEntryPanelEnabled:\(isEnabled)"
         )
+    }
+
+    public func setTextExpanderEnabled(_ isEnabled: Bool) {
+        guard textExpanderEnabled != isEnabled else { return }
+        textExpanderEnabled = isEnabled
+        if !isEnabled {
+            textExpanderInputBuffer.removeAll(keepingCapacity: false)
+            textExpanderLastObservedAppBundleId = nil
+        }
+
+        var config = configStore.config
+        config.textExpanderEnabled = isEnabled
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(textExpanderEnabled: isEnabled),
+            savingMessage: "Saving Text Expander settings...",
+            successMessage: "Text Expander settings saved.",
+            failureMessage: "Unable to save Text Expander settings.",
+            diagnosticsKey: "config.update.textExpanderEnabled:\(isEnabled)"
+        )
+        refreshTextExpanderRuntimeState()
+    }
+
+    public func createTextExpanderSnippet(
+        trigger: String,
+        replacement: String,
+        isEnabled: Bool = true,
+        appFilter: TextExpanderAppFilter = .allowAll
+    ) -> Bool {
+        let normalizedTrigger = normalizedTextExpanderTrigger(trigger)
+        let normalizedReplacement = normalizedTextExpanderReplacement(replacement)
+        guard isValidTextExpanderTrigger(normalizedTrigger) else {
+            textExpanderStatusMessage = "Snippet trigger cannot be empty."
+            return false
+        }
+        guard !normalizedReplacement.isEmpty else {
+            textExpanderStatusMessage = "Snippet replacement cannot be empty."
+            return false
+        }
+        guard !textExpanderTriggerExists(normalizedTrigger, excluding: nil) else {
+            textExpanderStatusMessage = "Trigger already exists."
+            return false
+        }
+
+        let timestampMs = currentTimestampMs()
+        let snippet = TextExpanderSnippet(
+            trigger: normalizedTrigger,
+            replacement: normalizedReplacement,
+            isEnabled: isEnabled,
+            appFilter: appFilter,
+            createdAtMs: timestampMs,
+            updatedAtMs: timestampMs
+        )
+        textExpanderSnippets.append(snippet)
+        textExpanderSnippets.sort(by: Self.snippetSortOrder)
+
+        let saved = persistTextExpanderSnippets(
+            savingMessage: "Saving snippet...",
+            successMessage: "Snippet added.",
+            failureMessage: "Unable to save snippet."
+        )
+        refreshTextExpanderRuntimeState()
+        return saved
+    }
+
+    public func updateTextExpanderSnippet(_ snippet: TextExpanderSnippet) -> Bool {
+        let normalizedTrigger = normalizedTextExpanderTrigger(snippet.trigger)
+        let normalizedReplacement = normalizedTextExpanderReplacement(snippet.replacement)
+        guard isValidTextExpanderTrigger(normalizedTrigger) else {
+            textExpanderStatusMessage = "Snippet trigger cannot be empty."
+            return false
+        }
+        guard !normalizedReplacement.isEmpty else {
+            textExpanderStatusMessage = "Snippet replacement cannot be empty."
+            return false
+        }
+        guard !textExpanderTriggerExists(normalizedTrigger, excluding: snippet.id) else {
+            textExpanderStatusMessage = "Trigger already exists."
+            return false
+        }
+        guard let index = textExpanderSnippets.firstIndex(where: { $0.id == snippet.id }) else {
+            textExpanderStatusMessage = "Snippet no longer exists."
+            return false
+        }
+
+        var updated = snippet
+        updated.trigger = normalizedTrigger
+        updated.replacement = normalizedReplacement
+        updated.updatedAtMs = currentTimestampMs()
+        textExpanderSnippets[index] = updated
+        textExpanderSnippets.sort(by: Self.snippetSortOrder)
+
+        let saved = persistTextExpanderSnippets(
+            savingMessage: "Saving snippet updates...",
+            successMessage: "Snippet updated.",
+            failureMessage: "Unable to update snippet."
+        )
+        refreshTextExpanderRuntimeState()
+        return saved
+    }
+
+    public func deleteTextExpanderSnippet(id: UUID) -> Bool {
+        let beforeCount = textExpanderSnippets.count
+        textExpanderSnippets.removeAll { $0.id == id }
+        guard textExpanderSnippets.count != beforeCount else {
+            textExpanderStatusMessage = "Snippet no longer exists."
+            return false
+        }
+
+        let saved = persistTextExpanderSnippets(
+            savingMessage: "Removing snippet...",
+            successMessage: "Snippet removed.",
+            failureMessage: "Unable to remove snippet."
+        )
+        refreshTextExpanderRuntimeState()
+        return saved
+    }
+
+    public func setTextExpanderSnippetEnabled(id: UUID, isEnabled: Bool) -> Bool {
+        guard let index = textExpanderSnippets.firstIndex(where: { $0.id == id }) else {
+            textExpanderStatusMessage = "Snippet no longer exists."
+            return false
+        }
+        guard textExpanderSnippets[index].isEnabled != isEnabled else { return true }
+        textExpanderSnippets[index].isEnabled = isEnabled
+        textExpanderSnippets[index].updatedAtMs = currentTimestampMs()
+
+        let saved = persistTextExpanderSnippets(
+            savingMessage: "Saving snippet status...",
+            successMessage: "Snippet status updated.",
+            failureMessage: "Unable to update snippet status."
+        )
+        refreshTextExpanderRuntimeState()
+        return saved
+    }
+
+    public func textExpanderTriggerExists(_ trigger: String, excluding snippetId: UUID?) -> Bool {
+        let normalizedTrigger = normalizedTextExpanderTrigger(trigger).lowercased()
+        guard !normalizedTrigger.isEmpty else { return false }
+        return textExpanderSnippets.contains { snippet in
+            if let snippetId, snippet.id == snippetId {
+                return false
+            }
+            return snippet.normalizedTrigger.lowercased() == normalizedTrigger
+        }
     }
 
     public func setQuickEntryDraftText(_ text: String) {
@@ -716,6 +931,68 @@ public final class AppContainer: ObservableObject {
         let clamped = min(max(level, 0), 1)
         inputAudioLevel = clamped
         waveformSamples = appendWaveformSample(normalizedWaveformLevel(from: clamped))
+    }
+
+    public func handleTextInputEvent(_ event: TextInputEvent) {
+        textExpanderMonitorEventCount += 1
+
+        guard textExpanderEnabled else {
+            textExpanderSkipCount += 1
+            diagnosticsService.log(.info("text_expander.skip.disabled"))
+            return
+        }
+        guard textExpanderRuntimeState == .monitoring else {
+            textExpanderSkipCount += 1
+            return
+        }
+        guard !isListening else {
+            textExpanderSkipCount += 1
+            return
+        }
+
+        let nowMs = currentTimestampMs()
+        if nowMs < textExpanderSuppressedUntilMs {
+            textExpanderSkipCount += 1
+            return
+        }
+
+        if textExpanderLastObservedAppBundleId != event.targetAppBundleId {
+            textExpanderLastObservedAppBundleId = event.targetAppBundleId
+            textExpanderInputBuffer.removeAll(keepingCapacity: true)
+        }
+
+        if event.isBackspace {
+            if !textExpanderInputBuffer.isEmpty {
+                textExpanderInputBuffer.removeLast()
+            }
+            return
+        }
+
+        guard let character = event.lastCharacter else {
+            textExpanderSkipCount += 1
+            return
+        }
+
+        if let boundaryText = textExpanderBoundaryText(for: character, keyCode: event.keyCode) {
+            attemptTextExpansion(
+                boundaryText: boundaryText,
+                targetAppBundleId: event.targetAppBundleId
+            )
+            textExpanderInputBuffer.removeAll(keepingCapacity: true)
+            return
+        }
+
+        guard textExpanderShouldCapture(character: character) else {
+            textExpanderSkipCount += 1
+            return
+        }
+
+        textExpanderInputBuffer.append(character)
+        if textExpanderInputBuffer.count > maxTextExpanderInputBufferLength {
+            textExpanderInputBuffer.removeFirst(
+                textExpanderInputBuffer.count - maxTextExpanderInputBufferLength
+            )
+        }
     }
 
     public func handlePartialTranscript(
@@ -920,6 +1197,7 @@ public final class AppContainer: ObservableObject {
             quickEntryActionState = .failed
             quickEntryStatusMessage = message
         }
+        refreshTextExpanderRuntimeState()
     }
 
     public func startPermissionOnboarding() {
@@ -947,7 +1225,8 @@ public final class AppContainer: ObservableObject {
                 (kind, permissionService.status(for: kind))
             }
         )
-        missingPermissions = permissionService.missingPermissions()
+        let allMissingPermissions = permissionService.missingPermissions()
+        missingPermissions = allMissingPermissions.filter { dictationRequiredPermissions.contains($0) }
 
         if missingPermissions.isEmpty {
             permissionOnboardingState = .ready
@@ -959,6 +1238,7 @@ public final class AppContainer: ObservableObject {
             permissionOnboardingState = .onboarding
             permissionRecoveryMessage = nil
         }
+        refreshTextExpanderRuntimeState()
     }
 
     public func requestPermission(_ kind: PermissionKind) {
@@ -1778,6 +2058,259 @@ public final class AppContainer: ObservableObject {
             }
         default:
             break
+        }
+    }
+
+    private func persistTextExpanderSnippets(
+        savingMessage: String,
+        successMessage: String,
+        failureMessage: String
+    ) -> Bool {
+        markSettingsSaving(savingMessage)
+        do {
+            textExpanderStore.snippets = textExpanderSnippets
+            try textExpanderStore.save()
+            markSettingsSaved(successMessage)
+            diagnosticsService.log(.info("text_expander.snippets.saved:\(textExpanderSnippets.count)"))
+            return true
+        } catch {
+            markSettingsFailed(failureMessage)
+            setError(
+                failureMessage,
+                sessionId: nil,
+                code: FlowErrorCode.configSaveFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry after checking local storage permissions."
+            )
+            diagnosticsService.log(.error("text_expander.snippets.save_failed"))
+            return false
+        }
+    }
+
+    private func normalizedTextExpanderTrigger(_ trigger: String) -> String {
+        trigger.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func normalizedTextExpanderReplacement(_ replacement: String) -> String {
+        replacement
+    }
+
+    private func isValidTextExpanderTrigger(_ trigger: String) -> Bool {
+        !trigger.isEmpty && trigger.count <= 64
+    }
+
+    private func refreshTextExpanderRuntimeState() {
+        if !textExpanderEnabled {
+            textInputMonitorService.stopMonitoring()
+            textExpanderRuntimeState = .disabled
+            textExpanderStatusMessage = "Text Expander is disabled."
+            return
+        }
+
+        if isListening {
+            textInputMonitorService.stopMonitoring()
+            textExpanderRuntimeState = .paused
+            textExpanderStatusMessage = "Text Expander is paused while dictation is active."
+            return
+        }
+
+        if textExpanderSnippets.isEmpty {
+            textInputMonitorService.stopMonitoring()
+            textExpanderRuntimeState = .paused
+            textExpanderStatusMessage = "Add a snippet to start Text Expander."
+            return
+        }
+
+        let inputMonitoringStatus = permissionStatuses[.inputMonitoring] ?? permissionService.status(for: .inputMonitoring)
+        guard inputMonitoringStatus == .authorized else {
+            textInputMonitorService.stopMonitoring()
+            textExpanderRuntimeState = .permissionRequired
+            textExpanderStatusMessage = "Input Monitoring permission is required for Text Expander."
+            return
+        }
+
+        do {
+            try textInputMonitorService.startMonitoring()
+            textExpanderRuntimeState = .monitoring
+            if textExpanderStatusMessage == nil || textExpanderStatusMessage?.isEmpty == true {
+                textExpanderStatusMessage = "Monitoring text input for snippet triggers."
+            }
+        } catch {
+            textInputMonitorService.stopMonitoring()
+            textExpanderRuntimeState = .failed
+            textExpanderStatusMessage = "Unable to start Text Expander monitoring."
+            diagnosticsService.log(.error("text_expander.monitor.start_failed"))
+        }
+    }
+
+    private func attemptTextExpansion(boundaryText: String?, targetAppBundleId: String?) {
+        let resolution = textExpansionEngine.resolve(
+            in: textExpanderInputBuffer,
+            snippets: textExpanderSnippets,
+            targetAppBundleId: targetAppBundleId
+        )
+
+        switch resolution {
+        case .match(let match):
+            textExpanderMatchCount += 1
+            executeTextExpansion(match: match, boundaryText: boundaryText, targetAppBundleId: targetAppBundleId)
+        case .noMatch(let reason):
+            textExpanderSkipCount += 1
+            switch reason {
+            case .emptyBuffer, .noEnabledSnippets, .noTriggerMatch:
+                break
+            case .appFiltered:
+                diagnosticsService.log(.info("text_expander.skip.app_filtered"))
+            case .boundaryMismatch:
+                diagnosticsService.log(.info("text_expander.skip.boundary_mismatch"))
+            }
+        }
+    }
+
+    private func executeTextExpansion(
+        match: TextExpansionMatch,
+        boundaryText: String?,
+        targetAppBundleId: String?
+    ) {
+        guard let replacementService = insertionService as? TextExpansionInsertionService else {
+            textExpanderSkipCount += 1
+            textExpanderStatusMessage = "Text expansion service unavailable."
+            diagnosticsService.log(.error("text_expander.replace.service_unavailable"))
+            return
+        }
+
+        let startMs = currentTimestampMs()
+        let resolvedReplacement = resolvedTextExpanderReplacement(from: match.replacement, timestampMs: startMs)
+        textExpanderSuppressedUntilMs = startMs + textExpanderRecursionSuppressWindowMs
+
+        do {
+            try replacementService.replaceRecentlyTypedText(
+                triggerLength: match.triggerLength,
+                boundaryText: boundaryText,
+                replacementText: resolvedReplacement,
+                targetAppBundleId: targetAppBundleId,
+                allowFallback: fallbackInsertionEnabled
+            )
+            textExpanderExpansionCount += 1
+            textExpanderLastExpandedTrigger = match.trigger
+            textExpanderLastExpansionLatencyMs = Int(max(0, currentTimestampMs() - startMs))
+            textExpanderStatusMessage = "Expanded \(match.trigger)"
+            insertionState = .success
+            insertionStatusMessage = "Text expansion inserted."
+            armPostInsertUndoWindow(
+                text: resolvedReplacement + (boundaryText ?? ""),
+                targetAppBundleId: targetAppBundleId
+            )
+            diagnosticsService.log(.info("text_expander.expand.success:\(match.trigger)"))
+        } catch {
+            textExpanderSkipCount += 1
+            insertionState = .failed
+            insertionStatusMessage = "Text expansion insertion failed."
+            textExpanderStatusMessage = "Expansion failed for \(match.trigger)"
+            setError(
+                "Text expansion failed for trigger \(match.trigger).",
+                sessionId: nil,
+                code: FlowErrorCode.insertionFailed.rawValue,
+                recoverable: true,
+                recommendedAction: "Retry insertion or disable Text Expander for this app."
+            )
+            diagnosticsService.log(.error("text_expander.expand.failed:\(match.trigger)"))
+        }
+    }
+
+    private func textExpanderShouldCapture(character: Character) -> Bool {
+        guard
+            character.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) })
+        else {
+            return false
+        }
+        return textExpanderBoundaryText(for: character, keyCode: nil) == nil
+    }
+
+    private func textExpanderBoundaryText(for character: Character, keyCode: UInt16?) -> String? {
+        if let keyCode {
+            switch keyCode {
+            case 49:
+                return " "
+            case 48:
+                return "\t"
+            case 36, 76:
+                return "\n"
+            default:
+                break
+            }
+        }
+
+        switch character {
+        case " ":
+            return " "
+        case "\t":
+            return "\t"
+        case "\n", "\r":
+            return "\n"
+        case ".", ",", "!", "?":
+            return String(character)
+        default:
+            return nil
+        }
+    }
+
+    private static func snippetSortOrder(lhs: TextExpanderSnippet, rhs: TextExpanderSnippet) -> Bool {
+        if lhs.isEnabled != rhs.isEnabled {
+            return lhs.isEnabled && !rhs.isEnabled
+        }
+        if lhs.trigger.lowercased() != rhs.trigger.lowercased() {
+            return lhs.trigger.lowercased() < rhs.trigger.lowercased()
+        }
+        return lhs.createdAtMs < rhs.createdAtMs
+    }
+
+    private func resolvedTextExpanderReplacement(from template: String, timestampMs: Int64) -> String {
+        let date = Date(timeIntervalSince1970: Double(timestampMs) / 1000)
+        let tokenValues: [(token: String, value: String)] = [
+            ("{{date}}", Self.textExpanderDateFormatter.string(from: date)),
+            ("{{time}}", Self.textExpanderTimeFormatter.string(from: date)),
+            ("{{datetime}}", Self.textExpanderDateTimeFormatter.string(from: date)),
+        ]
+
+        var resolved = template
+        for token in tokenValues {
+            resolved = resolved.replacingOccurrences(of: token.token, with: token.value)
+        }
+        return resolved
+    }
+
+    private func seedStarterTextExpanderSnippetsIfNeeded() {
+        guard textExpanderStore is FileTextExpanderStore else { return }
+
+        let existingTriggers = Set(textExpanderSnippets.map { $0.normalizedTrigger.lowercased() })
+        let missingTemplates = Self.starterTextExpanderSnippets.filter { template in
+            !existingTriggers.contains(template.trigger.lowercased())
+        }
+        guard !missingTemplates.isEmpty else { return }
+
+        let baseTimestampMs = currentTimestampMs()
+        for (index, template) in missingTemplates.enumerated() {
+            let timestampMs = baseTimestampMs + Int64(index)
+            textExpanderSnippets.append(
+                TextExpanderSnippet(
+                    trigger: template.trigger,
+                    replacement: template.replacement,
+                    isEnabled: true,
+                    appFilter: .allowAll,
+                    createdAtMs: timestampMs,
+                    updatedAtMs: timestampMs
+                )
+            )
+        }
+        textExpanderSnippets.sort(by: Self.snippetSortOrder)
+
+        do {
+            textExpanderStore.snippets = textExpanderSnippets
+            try textExpanderStore.save()
+            diagnosticsService.log(.info("text_expander.snippets.seeded:\(missingTemplates.count)"))
+        } catch {
+            diagnosticsService.log(.error("text_expander.snippets.seed_failed"))
         }
     }
 

@@ -19,6 +19,8 @@ public final class NativePermissionService: PermissionService {
             return mapSpeechStatus(SFSpeechRecognizer.authorizationStatus())
         case .accessibility:
             return AXIsProcessTrusted() ? .authorized : .denied
+        case .inputMonitoring:
+            return CGPreflightListenEventAccess() ? .authorized : .denied
         }
     }
 
@@ -31,6 +33,8 @@ public final class NativePermissionService: PermissionService {
             return requestSpeechPermission()
         case .accessibility:
             return requestAccessibilityPermission()
+        case .inputMonitoring:
+            return requestInputMonitoringPermission()
         }
     }
 
@@ -55,6 +59,11 @@ public final class NativePermissionService: PermissionService {
             paneAnchors = [
                 "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
                 "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility",
+            ]
+        case .inputMonitoring:
+            paneAnchors = [
+                "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent",
+                "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ListenEvent",
             ]
         }
 
@@ -114,6 +123,13 @@ public final class NativePermissionService: PermissionService {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         let trusted = AXIsProcessTrustedWithOptions(options)
         return trusted ? .authorized : .denied
+    }
+
+    private func requestInputMonitoringPermission() -> PermissionAuthorizationStatus {
+        if CGPreflightListenEventAccess() {
+            return .authorized
+        }
+        return CGRequestListenEventAccess() ? .authorized : .denied
     }
 
     private func hasUsageDescription(key: String) -> Bool {

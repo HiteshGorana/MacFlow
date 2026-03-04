@@ -21,6 +21,8 @@ struct FlowApp: App {
             permissionService: NativePermissionService(),
             diagnosticsService: LocalDiagnosticsService(),
             configStore: FileConfigStore(),
+            textInputMonitorService: NativeTextInputMonitorService(),
+            textExpanderStore: FileTextExpanderStore(),
             autoFallbackOnInsertionFailure: true
         )
         _container = StateObject(wrappedValue: appContainer)

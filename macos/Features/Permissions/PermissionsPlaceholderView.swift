@@ -105,7 +105,7 @@ public struct PermissionsPlaceholderView: View {
         switch container.permissionOnboardingState {
         case .onboarding:
             return
-                "Grant microphone, speech recognition, and accessibility access to use dictation."
+                "Grant microphone, speech recognition, and accessibility for dictation. Input Monitoring is required for Text Expander."
         case .ready:
             return "All required permissions are granted."
         case .recoveryRequired(let kind):

@@ -44,6 +44,7 @@ public struct ConfigPatch: Sendable, Equatable {
     public var accessibilityInsertionEnabled: Bool?
     public var fallbackInsertionEnabled: Bool?
     public var quickEntryPanelEnabled: Bool?
+    public var textExpanderEnabled: Bool?
     public var enforceSingleSession: Bool?
     public var didCompletePermissionOnboarding: Bool?
 
@@ -64,6 +65,7 @@ public struct ConfigPatch: Sendable, Equatable {
         accessibilityInsertionEnabled: Bool? = nil,
         fallbackInsertionEnabled: Bool? = nil,
         quickEntryPanelEnabled: Bool? = nil,
+        textExpanderEnabled: Bool? = nil,
         enforceSingleSession: Bool? = nil,
         didCompletePermissionOnboarding: Bool? = nil
     ) {
@@ -83,6 +85,7 @@ public struct ConfigPatch: Sendable, Equatable {
         self.accessibilityInsertionEnabled = accessibilityInsertionEnabled
         self.fallbackInsertionEnabled = fallbackInsertionEnabled
         self.quickEntryPanelEnabled = quickEntryPanelEnabled
+        self.textExpanderEnabled = textExpanderEnabled
         self.enforceSingleSession = enforceSingleSession
         self.didCompletePermissionOnboarding = didCompletePermissionOnboarding
     }

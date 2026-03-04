@@ -22,6 +22,8 @@ extension PermissionKind {
             return "Speech Recognition"
         case .accessibility:
             return "Accessibility"
+        case .inputMonitoring:
+            return "Input Monitoring"
         }
     }
 }

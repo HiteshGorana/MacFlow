@@ -103,6 +103,13 @@ Enabled by default with persisted settings, explicit coaching states (`monitorin
 Provide non-default hands-free dictation mode using trigger toggle start/stop behavior.
 Ship disabled by default with explicit states (`disabled`, `ready`, `listening`, `success`, `failed`) and retain hold-to-talk as the default interaction model.
 
+### 21. Text Expander (Local Snippets)
+Expand typed triggers (example: `:sig`) into replacement text using local snippet rules.
+Feature is disabled by default and requires Input Monitoring permission.
+Support snippet CRUD, per-snippet enable/disable, app allow/deny filters, and a rolling in-memory matcher buffer.
+Expansion reuses Accessibility-first insertion with fallback, plus the existing short post-insert undo window.
+Diagnostics track monitor events, matches, expansions, skips, and last expansion latency.
+
 ## Later (Exploratory)
 
 ## Non-Goals

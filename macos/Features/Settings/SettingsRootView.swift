@@ -5,47 +5,76 @@ import SwiftUI
 
 public struct SettingsRootView: View {
     @EnvironmentObject private var container: AppContainer
+    @State private var selectedTab: SettingsTab = .general
 
     public init() {}
 
     public var body: some View {
-        TabView {
+        TabView(selection: $selectedTab) {
             ScrollableSettingsPage {
                 GeneralSettingsView()
             }
+                .tag(SettingsTab.general)
                 .tabItem { Label("General", systemImage: "gearshape") }
+
+            ScrollableSettingsPage {
+                TextExpanderSettingsView()
+            }
+                .tag(SettingsTab.textExpander)
+                .tabItem { Label("Text Expander", systemImage: "text.insert") }
 
             ScrollableSettingsPage {
                 DictationPlaceholderView()
             }
+                .tag(SettingsTab.dictation)
                 .tabItem { Label("Dictation", systemImage: "mic") }
 
             if container.developerModeEnabled {
                 ScrollableSettingsPage {
                     RecognitionPreferenceView()
                 }
+                    .tag(SettingsTab.recognition)
                     .tabItem { Label("Recognition", systemImage: "cpu") }
             }
 
             ScrollableSettingsPage {
                 PermissionsPlaceholderView()
             }
+                .tag(SettingsTab.permissions)
                 .tabItem { Label("Permissions", systemImage: "hand.raised") }
 
             ScrollableSettingsPage {
                 InsertionPlaceholderView()
             }
+                .tag(SettingsTab.insertion)
                 .tabItem { Label("Insertion", systemImage: "text.cursor") }
 
             if container.developerModeEnabled {
                 ScrollableSettingsPage {
                     DiagnosticsPlaceholderView()
                 }
+                    .tag(SettingsTab.diagnostics)
                     .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }
             }
         }
         .groupBoxStyle(SettingsPanelGroupBoxStyle())
+        .onChange(of: container.developerModeEnabled) { _, isEnabled in
+            guard !isEnabled else { return }
+            if selectedTab == .recognition || selectedTab == .diagnostics {
+                selectedTab = .general
+            }
+        }
     }
+}
+
+private enum SettingsTab: Hashable {
+    case general
+    case textExpander
+    case dictation
+    case recognition
+    case permissions
+    case insertion
+    case diagnostics
 }
 
 private struct ScrollableSettingsPage<Content: View>: View {

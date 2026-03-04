@@ -68,13 +68,23 @@ func runConfigurableSettingsUnitChecks() {
         assertionFailure("Expected config.update command for developerModeEnabled")
     }
 
+    mutablePath.setTextExpanderEnabled(true)
+    assert(mutablePath.textExpanderEnabled == true)
+    assert(mutableStore.config.textExpanderEnabled == true)
+    assert(mutablePath.settingsUpdateCount == 4)
+    if case .configUpdate(let command)? = mutablePath.recentCommands.last {
+        assert(command.patch.textExpanderEnabled == true)
+    } else {
+        assertionFailure("Expected config.update command for textExpanderEnabled")
+    }
+
     mutablePath.setLanguageCode("en-GB")
     assert(mutablePath.languageCode == "en-GB")
     assert(mutableStore.config.languageCode == "en-GB")
     assert(mutableSpeech.languageCode == "en-GB")
     assert(mutableSpeech.languageUpdateCount == 1)
     assert(mutablePath.settingsPersistenceState == .saved)
-    assert(mutablePath.settingsUpdateCount == 4)
+    assert(mutablePath.settingsUpdateCount == 5)
     if case .configUpdate(let command)? = mutablePath.recentCommands.last {
         assert(command.patch.languageCode == "en-GB")
     } else {
@@ -83,12 +93,12 @@ func runConfigurableSettingsUnitChecks() {
 
     mutablePath.setLanguageCode("en-GB")
     assert(mutableSpeech.languageUpdateCount == 1)
-    assert(mutablePath.settingsUpdateCount == 4)
+    assert(mutablePath.settingsUpdateCount == 5)
 
     mutablePath.setHoldToTalkEnabled(false)
     assert(mutablePath.holdToTalkEnabled == false)
     assert(mutableStore.config.holdToTalkEnabled == false)
-    assert(mutablePath.settingsUpdateCount == 5)
+    assert(mutablePath.settingsUpdateCount == 6)
     if case .configUpdate(let command)? = mutablePath.recentCommands.last {
         assert(command.patch.holdToTalkEnabled == false)
     } else {
@@ -99,7 +109,7 @@ func runConfigurableSettingsUnitChecks() {
     assert(mutablePath.preferOnDeviceRecognition == false)
     assert(mutableStore.config.preferOnDeviceRecognition == false)
     assert(mutablePath.onDeviceRecognitionStatus == .disabled)
-    assert(mutablePath.settingsUpdateCount == 6)
+    assert(mutablePath.settingsUpdateCount == 7)
     if case .configUpdate(let command)? = mutablePath.recentCommands.last {
         assert(command.patch.preferOnDeviceRecognition == false)
     } else {
@@ -109,7 +119,7 @@ func runConfigurableSettingsUnitChecks() {
     mutablePath.setConfidenceHighlightingEnabled(false)
     assert(mutablePath.confidenceHighlightingEnabled == false)
     assert(mutableStore.config.confidenceHighlightingEnabled == false)
-    assert(mutablePath.settingsUpdateCount == 7)
+    assert(mutablePath.settingsUpdateCount == 8)
     if case .configUpdate(let command)? = mutablePath.recentCommands.last {
         assert(command.patch.confidenceHighlightingEnabled == false)
     } else {
@@ -119,7 +129,7 @@ func runConfigurableSettingsUnitChecks() {
     mutablePath.setAdaptiveTriggerCoachingEnabled(false)
     assert(mutablePath.adaptiveTriggerCoachingEnabled == false)
     assert(mutableStore.config.adaptiveTriggerCoachingEnabled == false)
-    assert(mutablePath.settingsUpdateCount == 8)
+    assert(mutablePath.settingsUpdateCount == 9)
     if case .configUpdate(let command)? = mutablePath.recentCommands.last {
         assert(command.patch.adaptiveTriggerCoachingEnabled == false)
     } else {
@@ -129,7 +139,7 @@ func runConfigurableSettingsUnitChecks() {
     mutablePath.setHandsFreeModeEnabled(true)
     assert(mutablePath.handsFreeModeEnabled == true)
     assert(mutableStore.config.handsFreeModeEnabled == true)
-    assert(mutablePath.settingsUpdateCount == 9)
+    assert(mutablePath.settingsUpdateCount == 10)
     if case .configUpdate(let command)? = mutablePath.recentCommands.last {
         assert(command.patch.handsFreeModeEnabled == true)
     } else {
@@ -148,6 +158,7 @@ func runConfigurableSettingsUnitChecks() {
     persistedConfig.appearanceMode = .light
     persistedConfig.launchAtLoginEnabled = true
     persistedConfig.developerModeEnabled = true
+    persistedConfig.textExpanderEnabled = true
     persistedConfig.languageCode = "fr-FR"
     persistedConfig.preferOnDeviceRecognition = false
     persistedConfig.holdToTalkEnabled = false
@@ -166,6 +177,7 @@ func runConfigurableSettingsUnitChecks() {
     assert(fileStoreRead.config.appearanceMode == .light)
     assert(fileStoreRead.config.launchAtLoginEnabled == true)
     assert(fileStoreRead.config.developerModeEnabled == true)
+    assert(fileStoreRead.config.textExpanderEnabled == true)
     assert(fileStoreRead.config.languageCode == "fr-FR")
     assert(fileStoreRead.config.preferOnDeviceRecognition == false)
     assert(fileStoreRead.config.holdToTalkEnabled == false)

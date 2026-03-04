@@ -48,6 +48,7 @@ func runConfigurableSettingsIntegrationChecks() {
     firstPath.setAppearanceMode(.dark)
     firstPath.setLaunchAtLoginEnabled(true)
     firstPath.setDeveloperModeEnabled(true)
+    firstPath.setTextExpanderEnabled(true)
     firstPath.setLanguageCode("en-IN")
     firstPath.setPreferOnDeviceRecognition(false)
     firstPath.setHoldToTalkEnabled(false)
@@ -56,7 +57,7 @@ func runConfigurableSettingsIntegrationChecks() {
     firstPath.setHandsFreeModeEnabled(true)
 
     assert(firstPath.settingsPersistenceState == .saved)
-    assert(firstPath.settingsUpdateCount >= 9)
+    assert(firstPath.settingsUpdateCount >= 10)
 
     let secondSpeech = StubSpeechService(languageCode: "en-US")
     let secondInsertion = StubInsertionService()
@@ -74,6 +75,7 @@ func runConfigurableSettingsIntegrationChecks() {
     assert(secondPath.appearanceMode == .dark)
     assert(secondPath.launchAtLoginEnabled == true)
     assert(secondPath.developerModeEnabled == true)
+    assert(secondPath.textExpanderEnabled == true)
     assert(secondPath.languageCode == "en-IN")
     assert(secondPath.preferOnDeviceRecognition == false)
     assert(secondPath.holdToTalkEnabled == false)

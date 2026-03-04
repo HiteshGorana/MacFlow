@@ -55,6 +55,7 @@ Fields:
   - `patch.accessibilityInsertionEnabled: Bool?`
   - `patch.fallbackInsertionEnabled: Bool?`
   - `patch.quickEntryPanelEnabled: Bool?`
+  - `patch.textExpanderEnabled: Bool?`
   - `patch.enforceSingleSession: Bool?`
   - `patch.didCompletePermissionOnboarding: Bool?`
 - `source`: `settings | startup | migration`
@@ -63,6 +64,7 @@ Diagnostics note:
 - Local diagnostics refresh/export/clear operations are service-local and do not emit protocol commands.
 - Privacy/retention maintenance operations are also service-local and do not emit protocol commands.
 - Menu-bar snippet copy/reuse operations are local UI/service actions and do not emit protocol commands.
+- Text Expander runtime (input monitoring, trigger matching, snippet expansion) is service-local and does not emit dedicated protocol commands/events in v1.
 
 ## 5. Events
 

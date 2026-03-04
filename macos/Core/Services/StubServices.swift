@@ -107,10 +107,11 @@ public final class StubSpeechService:
     }
 }
 
-public final class StubInsertionService: InsertionService, UndoableInsertionService {
+public final class StubInsertionService: InsertionService, UndoableInsertionService, TextExpansionInsertionService {
     public private(set) var insertedValues: [String] = []
     public private(set) var undoneValues: [String] = []
     public private(set) var undoCallCount = 0
+    public private(set) var replacementCallCount = 0
     private let shouldFail: Bool
     private var undoFailuresRemaining: Int
 
@@ -134,6 +135,24 @@ public final class StubInsertionService: InsertionService, UndoableInsertionServ
             throw FlowBootstrapError.notListening
         }
         undoneValues.append(last)
+    }
+
+    public func replaceRecentlyTypedText(
+        triggerLength: Int,
+        boundaryText: String?,
+        replacementText: String,
+        targetAppBundleId: String?,
+        allowFallback: Bool
+    ) throws {
+        replacementCallCount += 1
+        if shouldFail {
+            if allowFallback {
+                insertedValues.append(replacementText + (boundaryText ?? ""))
+                return
+            }
+            throw FlowBootstrapError.insertionUnavailable
+        }
+        insertedValues.append(replacementText + (boundaryText ?? ""))
     }
 }
 
@@ -428,6 +447,55 @@ public final class InMemoryConfigStore: ConfigStore {
 
     public func save() throws {
         // In-memory bootstrap store intentionally performs no IO.
+    }
+}
+
+public final class StubTextInputMonitorService: TextInputMonitorService {
+    public var textInputEventHandler: ((TextInputEvent) -> Void)?
+    public private(set) var isMonitoring = false
+    public private(set) var startCount = 0
+    public private(set) var stopCount = 0
+
+    private let startShouldFail: Bool
+    private let timestampProvider: () -> Int64
+
+    public init(
+        startShouldFail: Bool = false,
+        timestampProvider: @escaping () -> Int64 = {
+            Int64(Date().timeIntervalSince1970 * 1000)
+        }
+    ) {
+        self.startShouldFail = startShouldFail
+        self.timestampProvider = timestampProvider
+    }
+
+    public func startMonitoring() throws {
+        guard !isMonitoring else { return }
+        guard !startShouldFail else { throw FlowBootstrapError.startUnavailable }
+        isMonitoring = true
+        startCount += 1
+    }
+
+    public func stopMonitoring() {
+        guard isMonitoring else { return }
+        isMonitoring = false
+        stopCount += 1
+    }
+
+    public func emit(
+        characters: String,
+        keyCode: UInt16,
+        targetAppBundleId: String? = nil,
+        timestampMs: Int64? = nil
+    ) {
+        guard isMonitoring else { return }
+        let payload = TextInputEvent(
+            characters: characters,
+            keyCode: keyCode,
+            targetAppBundleId: targetAppBundleId,
+            timestampMs: timestampMs ?? timestampProvider()
+        )
+        textInputEventHandler?(payload)
     }
 }
 

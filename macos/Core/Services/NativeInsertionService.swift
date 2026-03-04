@@ -4,6 +4,7 @@ import Foundation
 
 public final class NativeInsertionService:
     InsertionService,
+    TextExpansionInsertionService,
     UndoableInsertionService,
     TargetedInsertionService,
     FallbackInsertionService
@@ -37,25 +38,23 @@ public final class NativeInsertionService:
     }
 
     public func insert(text: String, targetAppBundleId: String?) throws {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !text.isEmpty else { return }
         let resolvedTargetBundleId = resolvedTargetBundleId(preferred: targetAppBundleId)
 
         if Self.prefersPasteInsertion(for: resolvedTargetBundleId) {
-            try insertUsingFallback(text: trimmed, targetAppBundleId: resolvedTargetBundleId)
+            try insertUsingFallback(text: text, targetAppBundleId: resolvedTargetBundleId)
             return
         }
 
-        guard try insertViaFocusedElement(trimmed, targetAppBundleId: resolvedTargetBundleId) else {
+        guard try insertViaFocusedElement(text, targetAppBundleId: resolvedTargetBundleId) else {
             throw FlowBootstrapError.insertionUnavailable
         }
     }
 
     public func insertUsingFallback(text: String, targetAppBundleId: String?) throws {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !text.isEmpty else { return }
 
-        try copyToClipboard(text: trimmed)
+        try copyToClipboard(text: text)
         guard sendPasteShortcut(to: targetAppBundleId) else {
             throw FlowBootstrapError.fallbackInsertionUnavailable
         }
@@ -73,6 +72,32 @@ public final class NativeInsertionService:
     public func undoLastInsertion(targetAppBundleId: String?) throws {
         guard sendShortcut(keyCode: 6, modifiers: .maskCommand, to: targetAppBundleId) else {
             throw FlowBootstrapError.insertionUnavailable
+        }
+    }
+
+    public func replaceRecentlyTypedText(
+        triggerLength: Int,
+        boundaryText: String?,
+        replacementText: String,
+        targetAppBundleId: String?,
+        allowFallback: Bool
+    ) throws {
+        let safeTriggerLength = max(0, triggerLength)
+        let boundaryCharacters = boundaryText?.count ?? 0
+        let deleteCount = safeTriggerLength + boundaryCharacters
+        guard deleteCount > 0 else { return }
+
+        let resolvedTargetBundleId = resolvedTargetBundleId(preferred: targetAppBundleId)
+        guard sendDeleteKey(count: deleteCount, to: resolvedTargetBundleId) else {
+            throw FlowBootstrapError.insertionUnavailable
+        }
+
+        let replacementPayload = replacementText + (boundaryText ?? "")
+        do {
+            try insert(text: replacementPayload, targetAppBundleId: resolvedTargetBundleId)
+        } catch {
+            guard allowFallback else { throw error }
+            try insertUsingFallback(text: replacementPayload, targetAppBundleId: resolvedTargetBundleId)
         }
     }
 
@@ -199,6 +224,17 @@ public final class NativeInsertionService:
 
     private func sendPasteShortcut(to targetAppBundleId: String?) -> Bool {
         sendShortcut(keyCode: 9, modifiers: .maskCommand, to: targetAppBundleId)
+    }
+
+    private func sendDeleteKey(count: Int, to targetAppBundleId: String?) -> Bool {
+        guard count > 0 else { return true }
+        for _ in 0..<count {
+            guard sendShortcut(keyCode: 51, modifiers: CGEventFlags(), to: targetAppBundleId) else {
+                return false
+            }
+            usleep(1_000)
+        }
+        return true
     }
 
     private func resolvedTargetBundleId(preferred targetAppBundleId: String?) -> String? {

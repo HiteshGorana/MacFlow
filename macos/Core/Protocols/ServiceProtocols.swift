@@ -4,6 +4,7 @@ public enum PermissionKind: String, CaseIterable, Sendable {
     case microphone
     case speechRecognition
     case accessibility
+    case inputMonitoring
 }
 
 public enum DiagnosticsEvent: Sendable, Equatable {
@@ -51,6 +52,16 @@ public protocol InsertionService: AnyObject {
     func insert(text: String) throws
 }
 
+public protocol TextExpansionInsertionService: AnyObject {
+    func replaceRecentlyTypedText(
+        triggerLength: Int,
+        boundaryText: String?,
+        replacementText: String,
+        targetAppBundleId: String?,
+        allowFallback: Bool
+    ) throws
+}
+
 public protocol UndoableInsertionService: AnyObject {
     func undoLastInsertion(targetAppBundleId: String?) throws
 }
@@ -87,7 +98,19 @@ public protocol PerformanceSamplingService: AnyObject {
     func captureSample(timestampMs: Int64) -> RuntimeResourceSample
 }
 
+public protocol TextInputMonitorService: AnyObject {
+    var textInputEventHandler: ((TextInputEvent) -> Void)? { get set }
+    var isMonitoring: Bool { get }
+    func startMonitoring() throws
+    func stopMonitoring()
+}
+
 public protocol ConfigStore: AnyObject {
     var config: AppConfig { get set }
+    func save() throws
+}
+
+public protocol TextExpanderStore: AnyObject {
+    var snippets: [TextExpanderSnippet] { get set }
     func save() throws
 }

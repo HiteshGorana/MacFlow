@@ -36,6 +36,7 @@ SwiftUI App (macos/App)
 - `macos/Features/Insertion`: insertion strategy state and user-visible outcomes.
 - `macos/Features/QuickEntry`: compact review/edit/insert panel with keyboard-first controls.
 - `macos/Features/Settings`: language, recognition preference, hotkey, diagnostics.
+- `macos/Features/TextExpander`: snippet configuration, runtime status, and expansion diagnostics.
 - `macos/UI/`: reusable SwiftUI design-system components.
 - `macos/Core/`: business logic services and orchestration.
 - `macos/Core/Speech/`: audio capture and recognition lifecycle.
@@ -53,6 +54,9 @@ SwiftUI App (macos/App)
   On accessibility failure, transcript is buffered for fallback insert/copy actions.
   On successful insert, arms a short post-insert undo window and routes undo through native shortcut simulation.
 - `PermissionService`: tracks microphone/speech/accessibility authorization states.
+- `TextInputMonitorService`: captures global key-down input for local trigger matching when Text Expander is enabled.
+- `TextExpansionEngine`: resolves trigger matches with app-filter and boundary validation.
+- `TextExpanderStore`: persists snippet definitions locally (`~/Library/Application Support/Flow/state/text-expander.json`).
 - `ConfigStore`: persists user settings and runtime defaults.
   File-backed store path: `~/Library/Application Support/Flow/state/config.json`.
   Settings updates surface UI persistence states (`saving`, `saved`, `failed`) and apply at runtime when supported.
@@ -81,6 +85,15 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
 12. Adaptive trigger coaching evaluates short failed sessions and surfaces tips only after threshold breaches.
 13. Optional hands-free mode reuses the global trigger as a start/stop toggle when enabled.
 
+### Text Expander Flow
+1. User enables Text Expander in Settings and grants Input Monitoring.
+2. `TextInputMonitorService` streams global key-down events with frontmost app bundle id.
+3. `AppContainer` maintains a capped in-memory rolling buffer (128 chars max) and resets on app focus change.
+4. On boundary input (`space`, `enter`, `tab`, punctuation), `TextExpansionEngine` resolves the best snippet match.
+5. If matched, insertion removes the just-typed trigger and inserts replacement text (plus boundary) via Accessibility-first path with fallback.
+6. Recursion suppression blocks synthetic expansion keystrokes from retriggering.
+7. Expansion metrics update (`events`, `matches`, `expansions`, `skips`, last latency) and post-insert undo is armed.
+
 ## 8. Compatibility Matrix
 - Apple Silicon + macOS 14+: fully supported target.
 - Intel Macs: not a v1 support target.
@@ -97,12 +110,15 @@ Do not duplicate or redefine command/event schemas in module code or other docs.
 - Permission denied: deep-link guidance and retry action.
 - Recognizer unavailable/interrupted: recover when possible; otherwise return to clean idle state.
 - Insertion failure: preserve transcript and offer fallback action.
+- Input Monitoring denied: Text Expander remains in permission-required state with System Settings recovery action.
+- Expansion mismatch paths (app-filtered, boundary mismatch, disabled runtime) emit local diagnostics skip entries.
 - Post-insert undo failure: preserve transcript state and expose recoverable retry action.
 - Any fatal path emits an `error` event with a recommended next action.
 
 ## 11. Data, Privacy, and Retention
 - Local-first diagnostics; no remote telemetry in v1.
 - Raw audio is not stored by default.
+- Raw typed input history from Text Expander is not persisted; only snippet definitions and aggregate counters are stored.
 - Privacy baseline check reports raw-audio policy compliance at runtime.
 - Recent transcript history stores up to 3 snippets and auto-expires after 24 hours.
 - Diagnostics logs rotate with a default 7-day retention.
