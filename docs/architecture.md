@@ -29,6 +29,7 @@ SwiftUI App (macos/App)
 
 ## 4. Module Layout
 - `macos/App/`: lifecycle, dependency wiring, state bootstrap.
+  Current stable global trigger wiring uses Carbon hotkey registration (`cmd+shift+space`).
 - `macos/Features/Dictation`: hold-to-talk UX, session state, transcript rendering.
 - `macos/Features/Permissions`: microphone/speech/accessibility onboarding and recovery.
 - `macos/Features/Insertion`: insertion strategy state and user-visible outcomes.

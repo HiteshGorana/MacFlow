@@ -8,6 +8,7 @@ Use this folder as the source of truth for product and implementation decisions.
 - [user-flow.md](/Users/hiteshgorana/Documents/side-projects/flow/docs/user-flow.md): end-to-end user journeys and recovery behavior.
 - [protocol.md](/Users/hiteshgorana/Documents/side-projects/flow/docs/protocol.md): internal command/event schema and versioning rules.
 - [sequence.md](/Users/hiteshgorana/Documents/side-projects/flow/docs/sequence.md): dependency-aware implementation order and release checkpoints.
+- [dev-handoff.md](/Users/hiteshgorana/Documents/side-projects/flow/docs/dev-handoff.md): current runtime baseline, stable command context, and smoke test checklist for agent handoff.
 
 If behavior changes, update the owning doc first, then update implementation and tests.
 

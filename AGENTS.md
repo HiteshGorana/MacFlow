@@ -30,6 +30,16 @@
 - `swift test`: run all Swift tests.
 - `xcodebuild -scheme Flow -destination 'platform=macOS' build`: CI-style macOS build (when `Flow.xcodeproj` exists).
 
+### Stable Local Command Context (Agent Handoff)
+- Prefer deterministic cache paths in this repo when running Swift commands:
+  - `mkdir -p /tmp/swift-module-cache /tmp/swiftpm-cache && SWIFTPM_MODULECACHE_OVERRIDE=/tmp/swift-module-cache CLANG_MODULE_CACHE_PATH=/tmp/swift-module-cache swift build`
+  - `mkdir -p /tmp/swift-module-cache /tmp/swiftpm-cache && SWIFTPM_MODULECACHE_OVERRIDE=/tmp/swift-module-cache CLANG_MODULE_CACHE_PATH=/tmp/swift-module-cache swift test`
+- For permission-accurate local runs, use:
+  - `./scripts/run-dev-app-bundle.sh`
+- Process sanity commands used during debugging:
+  - `ps -A -o pid,ppid,command | rg -i "(/Flow\\.app/Contents/MacOS/Flow|\\.build/Flow\\.app/Contents/MacOS/Flow)"`
+  - `... | awk '{print $1}' | xargs -r kill -TERM`
+
 ## Coding Style & Naming Conventions
 - Indentation: 4 spaces.
 - Types and SwiftUI views: `PascalCase`.
@@ -53,3 +63,16 @@
 - Prefer on-device recognition and request only required macOS permissions.
 - Retention: recent transcript snippets keep max 3 items and auto-expire after 24 hours.
 - Diagnostics logs are local-only and rotate with a 7-day retention default.
+
+## Current Runtime Context
+- Default global hold-to-talk trigger in `main`: `cmd+shift+space` via Carbon `RegisterEventHotKey` in `macos/App/GlobalHotkeyMonitor.swift`.
+- `fn`-hold triggering should be treated as experimental and must include manual menu-bar clickability regression checks before merge.
+
+## Testing & Verification Workflow
+- Automated:
+  - Run `swift test` (using cache override command above) after every behavior change.
+- Manual smoke (minimum before merge):
+  - Launch dev bundle: `./scripts/run-dev-app-bundle.sh`
+  - Verify menu bar icon opens popover and `Open Settings` works.
+  - Verify hold-to-talk start/stop and final insertion in TextEdit + Terminal.
+  - Verify fallback insertion and post-insert undo paths.
