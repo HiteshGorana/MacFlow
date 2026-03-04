@@ -10,21 +10,47 @@ public struct SettingsRootView: View {
 
     public var body: some View {
         TabView {
-            DictationPlaceholderView()
+            ScrollableSettingsPage {
+                DictationPlaceholderView()
+            }
                 .tabItem { Label("Dictation", systemImage: "mic") }
 
-            RecognitionPreferenceView()
+            ScrollableSettingsPage {
+                RecognitionPreferenceView()
+            }
                 .tabItem { Label("Recognition", systemImage: "cpu") }
 
-            PermissionsPlaceholderView()
+            ScrollableSettingsPage {
+                PermissionsPlaceholderView()
+            }
                 .tabItem { Label("Permissions", systemImage: "hand.raised") }
 
-            InsertionPlaceholderView()
+            ScrollableSettingsPage {
+                InsertionPlaceholderView()
+            }
                 .tabItem { Label("Insertion", systemImage: "text.cursor") }
 
-            DiagnosticsPlaceholderView()
+            ScrollableSettingsPage {
+                DiagnosticsPlaceholderView()
+            }
                 .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }
         }
+        .groupBoxStyle(SettingsPanelGroupBoxStyle())
+    }
+}
+
+private struct ScrollableSettingsPage<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            content
+                .frame(maxWidth: 920, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 18)
+        }
+        .scrollIndicators(.visible)
     }
 }
 
@@ -33,129 +59,125 @@ private struct RecognitionPreferenceView: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Text("Recognition")
                 .font(.title3.bold())
 
-            Picker(
-                "Recognition Language",
-                selection: Binding(
-                    get: { container.languageCode },
-                    set: { container.setLanguageCode($0) }
-                )
-            ) {
-                ForEach(LanguageOption.defaults) { option in
-                    Text(option.label).tag(option.code)
+            GroupBox("Speech Runtime") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Picker(
+                        "Recognition Language",
+                        selection: Binding(
+                            get: { container.languageCode },
+                            set: { container.setLanguageCode($0) }
+                        )
+                    ) {
+                        ForEach(LanguageOption.defaults) { option in
+                            Text(option.label).tag(option.code)
+                        }
+                    }
+                    .accessibilityLabel("Recognition language")
+
+                    Toggle(
+                        "Prefer On-Device Recognition",
+                        isOn: Binding(
+                            get: { container.preferOnDeviceRecognition },
+                            set: { container.setPreferOnDeviceRecognition($0) }
+                        )
+                    )
+                    .accessibilityLabel("Prefer on-device recognition")
+
+                    StatusPill(title: preferenceTitle, tone: preferenceTone)
+                        .accessibilityValue(preferenceMessage)
+
+                    Text(preferenceMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("On-device recognition status")
+
+                    Button("Refresh Recognition Capability") {
+                        container.refreshOnDeviceRecognitionStatus()
+                    }
+                    .accessibilityLabel("Refresh on-device recognition capability")
                 }
             }
-            .accessibilityLabel("Recognition language")
 
-            Toggle(
-                "Prefer On-Device Recognition",
-                isOn: Binding(
-                    get: { container.preferOnDeviceRecognition },
-                    set: { container.setPreferOnDeviceRecognition($0) }
-                )
-            )
-            .accessibilityLabel("Prefer on-device recognition")
+            GroupBox("Performance") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Picker(
+                        "Performance Profile",
+                        selection: Binding(
+                            get: { container.performanceProfile },
+                            set: { container.setPerformanceProfile($0) }
+                        )
+                    ) {
+                        ForEach(PerformanceProfile.allCases, id: \.self) { profile in
+                            Text(performanceProfileLabel(for: profile)).tag(profile)
+                        }
+                    }
+                    .accessibilityLabel("Performance profile")
 
-            StatusPill(title: preferenceTitle, tone: preferenceTone)
-                .accessibilityValue(preferenceMessage)
+                    StatusPill(title: performanceStatusTitle, tone: performanceStatusTone)
+                        .accessibilityValue(performanceStatusMessage)
 
-            Text(preferenceMessage)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("On-device recognition status")
+                    Text(performanceStatusMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Performance baseline status")
 
-            Picker(
-                "Performance Profile",
-                selection: Binding(
-                    get: { container.performanceProfile },
-                    set: { container.setPerformanceProfile($0) }
-                )
-            ) {
-                ForEach(PerformanceProfile.allCases, id: \.self) { profile in
-                    Text(performanceProfileLabel(for: profile)).tag(profile)
+                    Text(performanceSummaryLine)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Performance summary metrics")
+
+                    Button("Run Performance Check") {
+                        container.refreshPerformanceBaseline()
+                    }
+                    .accessibilityLabel("Run performance baseline check")
                 }
             }
-            .accessibilityLabel("Performance profile")
 
-            StatusPill(title: performanceStatusTitle, tone: performanceStatusTone)
-                .accessibilityValue(performanceStatusMessage)
+            GroupBox("Workflow") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(
+                        "Enable Quick Entry Panel",
+                        isOn: Binding(
+                            get: { container.quickEntryPanelEnabled },
+                            set: { container.setQuickEntryPanelEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Enable quick entry panel")
 
-            Text(performanceStatusMessage)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Performance baseline status")
+                    Button("Open Quick Entry Panel") {
+                        container.openQuickEntryPanel()
+                        openWindow(id: "quick-entry-panel")
+                    }
+                    .disabled(!container.quickEntryPanelEnabled)
+                    .accessibilityLabel("Open quick entry panel")
 
-            Text(performanceSummaryLine)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Performance summary metrics")
-
-            Toggle(
-                "Enable Hold-to-Talk Trigger",
-                isOn: Binding(
-                    get: { container.holdToTalkEnabled },
-                    set: { container.setHoldToTalkEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable hold to talk trigger behavior")
-
-            Toggle(
-                "Enable Optional Hands-Free Mode",
-                isOn: Binding(
-                    get: { container.handsFreeModeEnabled },
-                    set: { container.setHandsFreeModeEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable optional hands free mode")
-
-            Toggle(
-                "Auto-Commit Final Transcript On Stop",
-                isOn: Binding(
-                    get: { container.finalTranscriptCommitEnabled },
-                    set: { container.setFinalTranscriptCommitEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Auto commit final transcript on stop")
-
-            Toggle(
-                "Enable Quick Entry Panel",
-                isOn: Binding(
-                    get: { container.quickEntryPanelEnabled },
-                    set: { container.setQuickEntryPanelEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable quick entry panel")
-
-            StatusPill(title: settingsStatusTitle, tone: settingsStatusTone)
-                .accessibilityValue(settingsStatusMessage)
-
-            Text(settingsStatusMessage)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Settings persistence status")
-
-            Button("Refresh Recognition Capability") {
-                container.refreshOnDeviceRecognitionStatus()
+                    if !container.quickEntryPanelEnabled {
+                        Text("Enable Quick Entry to open it from this tab.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
-            .accessibilityLabel("Refresh on-device recognition capability")
 
-            Button("Run Performance Check") {
-                container.refreshPerformanceBaseline()
-            }
-            .accessibilityLabel("Run performance baseline check")
+            GroupBox("Persistence") {
+                VStack(alignment: .leading, spacing: 8) {
+                    StatusPill(title: settingsStatusTitle, tone: settingsStatusTone)
+                        .accessibilityValue(settingsStatusMessage)
 
-            Button("Open Quick Entry Panel") {
-                container.openQuickEntryPanel()
-                openWindow(id: "quick-entry-panel")
+                    Text(settingsStatusMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Settings persistence status")
+                }
             }
-            .disabled(!container.quickEntryPanelEnabled)
-            .accessibilityLabel("Open quick entry panel")
 
             Spacer()
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
     }
 
@@ -323,126 +345,138 @@ private struct DiagnosticsPlaceholderView: View {
     @EnvironmentObject private var container: AppContainer
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 14) {
             Text("Diagnostics")
                 .font(.title3.bold())
-            Text("Privacy baseline: no raw audio storage, 24-hour snippet expiry, and 7-day diagnostics retention.")
-                .foregroundStyle(.secondary)
-
-            StatusPill(title: privacyStatusTitle, tone: privacyStatusTone)
-                .accessibilityValue(privacyStatusMessage)
-
-            Text(privacyStatusMessage)
+            Text("Local-only diagnostics, privacy checks, and retention controls.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Privacy retention status message")
 
-            Text(rawAudioMessage)
-                .font(.caption)
-                .foregroundStyle(rawAudioToneColor)
-                .accessibilityLabel("Raw audio storage policy status")
+            GroupBox("Privacy & Retention") {
+                VStack(alignment: .leading, spacing: 10) {
+                    StatusPill(title: privacyStatusTitle, tone: privacyStatusTone)
+                        .accessibilityValue(privacyStatusMessage)
 
-            HStack(spacing: 10) {
-                Button("Run Privacy Check") {
-                    container.runPrivacyRetentionMaintenance()
-                }
-                .accessibilityLabel("Run privacy and retention checks")
-
-                Button("Clear Snippets") {
-                    container.clearRecentTranscriptSnippets()
-                }
-                .accessibilityLabel("Clear recent transcript snippets")
-            }
-
-            Text("Snippet retention: \(container.recentTranscriptSnippets.count) / 3 local snippets")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Current snippet retention count")
-
-            StatusPill(title: diagnosticsStatusTitle, tone: diagnosticsStatusTone)
-                .accessibilityValue(diagnosticsStatusMessage)
-
-            Text(diagnosticsStatusMessage)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Diagnostics status message")
-
-            HStack(spacing: 10) {
-                Button("Refresh") {
-                    container.refreshDiagnosticsSnapshot()
-                }
-                .accessibilityLabel("Refresh local diagnostics")
-
-                Button("Export") {
-                    container.exportDiagnostics()
-                }
-                .accessibilityLabel("Export local diagnostics")
-
-                Button("Clear Logs") {
-                    container.clearDiagnostics()
-                }
-                .accessibilityLabel("Clear local diagnostics logs")
-            }
-
-            if let path = container.diagnosticsLogFilePath, !path.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Log File")
-                        .font(.caption.weight(.semibold))
+                    Text(privacyStatusMessage)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
-                    Text(path)
-                        .font(.caption2.monospaced())
-                        .textSelection(.enabled)
-                        .accessibilityLabel("Diagnostics log file path")
-                }
-            }
+                        .accessibilityLabel("Privacy retention status message")
 
-            if let exportPath = container.diagnosticsLastExportPath, !exportPath.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Last Export")
-                        .font(.caption.weight(.semibold))
+                    Text(rawAudioMessage)
+                        .font(.caption)
+                        .foregroundStyle(rawAudioToneColor)
+                        .accessibilityLabel("Raw audio storage policy status")
+
+                    HStack(spacing: 10) {
+                        Button("Run Privacy Check") {
+                            container.runPrivacyRetentionMaintenance()
+                        }
+                        .accessibilityLabel("Run privacy and retention checks")
+
+                        Button("Clear Snippets") {
+                            container.clearRecentTranscriptSnippets()
+                        }
+                        .accessibilityLabel("Clear recent transcript snippets")
+                    }
+
+                    Text("Snippet retention: \(container.recentTranscriptSnippets.count) / 3 local snippets")
+                        .font(.caption2)
                         .foregroundStyle(.secondary)
-                    Text(exportPath)
-                        .font(.caption2.monospaced())
-                        .textSelection(.enabled)
-                        .accessibilityLabel("Last diagnostics export file path")
+                        .accessibilityLabel("Current snippet retention count")
                 }
             }
 
-            if container.diagnosticsRecords.isEmpty {
-                Text("No local diagnostics events yet.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text("Recent Entries")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+            GroupBox("Diagnostics Operations") {
+                VStack(alignment: .leading, spacing: 10) {
+                    StatusPill(title: diagnosticsStatusTitle, tone: diagnosticsStatusTone)
+                        .accessibilityValue(diagnosticsStatusMessage)
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(Array(container.diagnosticsRecords.suffix(8).reversed())) { entry in
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("\(entry.level.rawValue.uppercased()) • \(entry.message)")
-                                    .font(.caption2)
-                                    .foregroundStyle(entry.level == .error ? .red : .primary)
-                                    .accessibilityLabel("Diagnostics \(entry.level.rawValue) \(entry.message)")
-                                Text(formattedTimestamp(entry.timestampMs))
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                            .padding(6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                    Text(diagnosticsStatusMessage)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Diagnostics status message")
+
+                    HStack(spacing: 10) {
+                        Button("Refresh") {
+                            container.refreshDiagnosticsSnapshot()
+                        }
+                        .accessibilityLabel("Refresh local diagnostics")
+
+                        Button("Export") {
+                            container.exportDiagnostics()
+                        }
+                        .accessibilityLabel("Export local diagnostics")
+
+                        Button("Clear Logs") {
+                            container.clearDiagnostics()
+                        }
+                        .accessibilityLabel("Clear local diagnostics logs")
+                    }
+                }
+            }
+
+            GroupBox("Local Files") {
+                VStack(alignment: .leading, spacing: 8) {
+                    if let path = container.diagnosticsLogFilePath, !path.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Log File")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text(path)
+                                .font(.caption2.monospaced())
+                                .textSelection(.enabled)
+                                .accessibilityLabel("Diagnostics log file path")
+                        }
+                    }
+
+                    if let exportPath = container.diagnosticsLastExportPath, !exportPath.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Last Export")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            Text(exportPath)
+                                .font(.caption2.monospaced())
+                                .textSelection(.enabled)
+                                .accessibilityLabel("Last diagnostics export file path")
                         }
                     }
                 }
-                .frame(maxHeight: 180)
+            }
+
+            GroupBox("Recent Entries") {
+                if container.diagnosticsRecords.isEmpty {
+                    Text("No local diagnostics events yet.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(Array(container.diagnosticsRecords.suffix(8).reversed())) { entry in
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("\(entry.level.rawValue.uppercased()) • \(entry.message)")
+                                        .font(.caption2)
+                                        .foregroundStyle(entry.level == .error ? .red : .primary)
+                                        .accessibilityLabel("Diagnostics \(entry.level.rawValue) \(entry.message)")
+                                    Text(formattedTimestamp(entry.timestampMs))
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                                .padding(6)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+                            }
+                        }
+                    }
+                    .frame(maxHeight: 180)
+                }
             }
 
             Text("Recent error count: \(container.errorHistory.count)")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            Spacer()
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .onAppear {
             container.refreshDiagnosticsSnapshot()

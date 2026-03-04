@@ -8,48 +8,69 @@ public struct PermissionsPlaceholderView: View {
     public init() {}
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Permissions")
                 .font(.title3.bold())
-            StatusPill(title: onboardingTitle, tone: onboardingTone)
-                .accessibilityValue(onboardingDescription)
-
-            Text(onboardingDescription)
+            Text("Grant required macOS permissions once, then Flow can dictate and insert text across apps.")
+                .font(.caption)
                 .foregroundStyle(.secondary)
 
-            HStack(spacing: 10) {
-                Button("Request Missing") {
-                    container.requestMissingPermissions()
+            GroupBox("Onboarding Status") {
+                VStack(alignment: .leading, spacing: 10) {
+                    StatusPill(title: onboardingTitle, tone: onboardingTone)
+                        .accessibilityValue(onboardingDescription)
+
+                    Text(onboardingDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    HStack(spacing: 10) {
+                        Button("Request Missing") {
+                            container.requestMissingPermissions()
+                        }
+                        .accessibilityLabel("Request all missing permissions")
+
+                        Button("Refresh") {
+                            container.refreshPermissionState()
+                        }
+                        .accessibilityLabel("Refresh permission status")
+                        .keyboardShortcut("r", modifiers: [.command])
+                    }
                 }
-                .accessibilityLabel("Request all missing permissions")
+            }
 
-                Button("Refresh") {
-                    container.refreshPermissionState()
+            GroupBox("Permission Access") {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(PermissionKind.allCases, id: \.self) { kind in
+                        PermissionRow(
+                            kind: kind,
+                            status: container.permissionStatuses[kind] ?? .notDetermined,
+                            requestAction: { container.requestPermission(kind) },
+                            openSettingsAction: { container.openPermissionSettings(for: kind) }
+                        )
+                        if kind != PermissionKind.allCases.last {
+                            Divider()
+                        }
+                    }
                 }
-                .accessibilityLabel("Refresh permission status")
-                .keyboardShortcut("r", modifiers: [.command])
             }
 
-            ForEach(PermissionKind.allCases, id: \.self) { kind in
-                PermissionRow(
-                    kind: kind,
-                    status: container.permissionStatuses[kind] ?? .notDetermined,
-                    requestAction: { container.requestPermission(kind) },
-                    openSettingsAction: { container.openPermissionSettings(for: kind) }
-                )
+            GroupBox("Recovery & Errors") {
+                VStack(alignment: .leading, spacing: 10) {
+                    if let recoveryMessage = container.permissionRecoveryMessage {
+                        Text(recoveryMessage)
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .accessibilityLabel("Permission recovery guidance")
+                    }
+
+                    ErrorPipelinePanel(container: container)
+                }
             }
 
-            if let recoveryMessage = container.permissionRecoveryMessage {
-                Text(recoveryMessage)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .accessibilityLabel("Permission recovery guidance")
-            }
-
-            ErrorPipelinePanel(container: container)
-
-            Spacer()
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .onAppear {
             container.startPermissionOnboarding()

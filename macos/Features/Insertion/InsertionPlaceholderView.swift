@@ -9,165 +9,182 @@ public struct InsertionPlaceholderView: View {
     public init() {}
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Insertion")
                 .font(.title3.bold())
-
-            Toggle(
-                "Enable Accessibility-First Insertion",
-                isOn: Binding(
-                    get: { container.accessibilityInsertionEnabled },
-                    set: { container.setAccessibilityInsertionEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable accessibility first insertion")
-
-            Toggle(
-                "Enable Fallback Insertion Path",
-                isOn: Binding(
-                    get: { container.fallbackInsertionEnabled },
-                    set: { container.setFallbackInsertionEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable fallback insertion path")
-
-            Toggle(
-                "Enable Post-Insert Undo",
-                isOn: Binding(
-                    get: { container.postInsertUndoEnabled },
-                    set: { container.setPostInsertUndoEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable post insert undo")
-
-            StatusPill(title: insertionTitle, tone: insertionTone)
-                .accessibilityValue(insertionDescription)
-
-            Text(insertionDescription)
+            Text("Control direct insertion, fallback behavior, and undo window.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .accessibilityLabel("Accessibility insertion status")
 
-            HStack(spacing: 10) {
-                Button("Insert Last Transcript") {
-                    _ = container.retryAccessibilityInsertion()
+            GroupBox("Insertion Strategy") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(
+                        "Enable Accessibility-First Insertion",
+                        isOn: Binding(
+                            get: { container.accessibilityInsertionEnabled },
+                            set: { container.setAccessibilityInsertionEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Enable accessibility first insertion")
+
+                    Toggle(
+                        "Enable Fallback Insertion Path",
+                        isOn: Binding(
+                            get: { container.fallbackInsertionEnabled },
+                            set: { container.setFallbackInsertionEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Enable fallback insertion path")
+
+                    Toggle(
+                        "Enable Post-Insert Undo",
+                        isOn: Binding(
+                            get: { container.postInsertUndoEnabled },
+                            set: { container.setPostInsertUndoEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Enable post insert undo")
                 }
-                .disabled(container.lastTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                .accessibilityLabel("Insert last transcript via accessibility")
+            }
 
-                if container.currentErrorEvent?.recoverable == true {
-                    Button("Retry Recovery") {
-                        _ = container.retryLastRecoverableError()
+            GroupBox("Current Status") {
+                VStack(alignment: .leading, spacing: 10) {
+                    StatusPill(title: insertionTitle, tone: insertionTone)
+                        .accessibilityValue(insertionDescription)
+                    Text(insertionDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Accessibility insertion status")
+
+                    StatusPill(title: undoTitle, tone: undoTone)
+                        .accessibilityValue(undoDescription)
+                    Text(undoDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Post insert undo status")
+
+                    StatusPill(title: fallbackTitle, tone: fallbackTone)
+                        .accessibilityValue(fallbackDescription)
+                    Text(fallbackDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Fallback insertion status")
+
+                    if let fallbackText = container.fallbackBufferText, !fallbackText.isEmpty {
+                        Text("Fallback buffer: \(fallbackText)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .textSelection(.enabled)
+                            .accessibilityLabel("Fallback transcript buffer")
                     }
-                    .accessibilityLabel("Retry insertion recovery")
                 }
             }
 
-            StatusPill(title: undoTitle, tone: undoTone)
-                .accessibilityValue(undoDescription)
+            GroupBox("Actions") {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        Button("Insert Last Transcript") {
+                            _ = container.retryAccessibilityInsertion()
+                        }
+                        .disabled(container.lastTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityLabel("Insert last transcript via accessibility")
 
-            Text(undoDescription)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Post insert undo status")
+                        if container.currentErrorEvent?.recoverable == true {
+                            Button("Retry Recovery") {
+                                _ = container.retryLastRecoverableError()
+                            }
+                            .accessibilityLabel("Retry insertion recovery")
+                        }
+                    }
 
-            HStack(spacing: 10) {
-                Button("Undo Last Insert") {
-                    _ = container.performPostInsertUndo()
+                    HStack(spacing: 10) {
+                        Button("Undo Last Insert") {
+                            _ = container.performPostInsertUndo()
+                        }
+                        .keyboardShortcut("z", modifiers: [.command])
+                        .disabled(container.postInsertUndoState != .available)
+                        .accessibilityLabel("Undo last insertion")
+
+                        Button("Refresh Undo Window") {
+                            container.refreshPostInsertUndoState()
+                        }
+                        .accessibilityLabel("Refresh post insert undo window")
+                    }
+
+                    HStack(spacing: 10) {
+                        Button("Fallback Insert") {
+                            _ = container.performFallbackInsert()
+                        }
+                        .disabled(container.fallbackBufferText?.isEmpty ?? true)
+                        .accessibilityLabel("Run fallback insert")
+
+                        Button("Fallback Copy") {
+                            _ = container.performFallbackCopy()
+                        }
+                        .disabled(container.fallbackBufferText?.isEmpty ?? true)
+                        .accessibilityLabel("Copy transcript using fallback")
+                    }
                 }
-                .keyboardShortcut("z", modifiers: [.command])
-                .disabled(container.postInsertUndoState != .available)
-                .accessibilityLabel("Undo last insertion")
+            }
 
-                Button("Refresh Undo Window") {
-                    container.refreshPostInsertUndoState()
+            GroupBox("Recent Context") {
+                VStack(alignment: .leading, spacing: 8) {
+                    if !container.postInsertUndoLastText.isEmpty {
+                        Text("Undo target: \(container.postInsertUndoLastText)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .textSelection(.enabled)
+                            .accessibilityLabel("Post insert undo target text")
+                    }
+
+                    Text("Fallback inserts: \(container.fallbackInsertCount), copies: \(container.fallbackCopyCount)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(
+                            "Fallback insert count \(container.fallbackInsertCount), fallback copy count \(container.fallbackCopyCount)"
+                        )
+
+                    Text("Attempts: \(container.insertionAttemptCount)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Insertion attempt count \(container.insertionAttemptCount)")
+
+                    if let method = container.lastInsertionMethod {
+                        Text("Last method: \(method.rawValue)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Last insertion method \(method.rawValue)")
+                    }
+
+                    if let targetApp = container.lastInsertionTargetAppBundleId, !targetApp.isEmpty {
+                        Text("Target app: \(targetApp)")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .accessibilityLabel("Last insertion target app \(targetApp)")
+                    }
+
+                    if !container.lastInsertedText.isEmpty {
+                        Text(container.lastInsertedText)
+                            .font(.caption)
+                            .lineLimit(3)
+                            .textSelection(.enabled)
+                            .accessibilityLabel("Last inserted text")
+                    } else if !container.lastTranscript.isEmpty {
+                        Text("Ready to insert: \(container.lastTranscript)")
+                            .font(.caption)
+                            .lineLimit(2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Ready to insert last transcript")
+                    }
                 }
-                .accessibilityLabel("Refresh post insert undo window")
             }
 
-            if !container.postInsertUndoLastText.isEmpty {
-                Text("Undo target: \(container.postInsertUndoLastText)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .textSelection(.enabled)
-                    .accessibilityLabel("Post insert undo target text")
-            }
-
-            StatusPill(title: fallbackTitle, tone: fallbackTone)
-                .accessibilityValue(fallbackDescription)
-
-            Text(fallbackDescription)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Fallback insertion status")
-
-            HStack(spacing: 10) {
-                Button("Fallback Insert") {
-                    _ = container.performFallbackInsert()
-                }
-                .disabled(container.fallbackBufferText?.isEmpty ?? true)
-                .accessibilityLabel("Run fallback insert")
-
-                Button("Fallback Copy") {
-                    _ = container.performFallbackCopy()
-                }
-                .disabled(container.fallbackBufferText?.isEmpty ?? true)
-                .accessibilityLabel("Copy transcript using fallback")
-            }
-
-            if let fallbackText = container.fallbackBufferText, !fallbackText.isEmpty {
-                Text("Fallback buffer: \(fallbackText)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-                    .accessibilityLabel("Fallback transcript buffer")
-            }
-
-            Text("Fallback inserts: \(container.fallbackInsertCount), copies: \(container.fallbackCopyCount)")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel(
-                    "Fallback insert count \(container.fallbackInsertCount), fallback copy count \(container.fallbackCopyCount)"
-                )
-
-            Text("Attempts: \(container.insertionAttemptCount)")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Insertion attempt count \(container.insertionAttemptCount)")
-
-            if let method = container.lastInsertionMethod {
-                Text("Last method: \(method.rawValue)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Last insertion method \(method.rawValue)")
-            }
-
-            if let targetApp = container.lastInsertionTargetAppBundleId, !targetApp.isEmpty {
-                Text("Target app: \(targetApp)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                    .accessibilityLabel("Last insertion target app \(targetApp)")
-            }
-
-            if !container.lastInsertedText.isEmpty {
-                Text(container.lastInsertedText)
-                    .font(.caption)
-                    .lineLimit(3)
-                    .textSelection(.enabled)
-                    .accessibilityLabel("Last inserted text")
-            } else if !container.lastTranscript.isEmpty {
-                Text("Ready to insert: \(container.lastTranscript)")
-                    .font(.caption)
-                    .lineLimit(2)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Ready to insert last transcript")
-            }
-
-            Spacer()
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
         .onAppear {
             container.refreshPostInsertUndoState()

@@ -64,8 +64,17 @@ struct FlowApp: App {
         Settings {
             SettingsRootView()
                 .environmentObject(container)
-                .frame(minWidth: 620, minHeight: 420)
+                .frame(
+                    minWidth: 620,
+                    idealWidth: 980,
+                    maxWidth: .infinity,
+                    minHeight: 420,
+                    idealHeight: 700,
+                    maxHeight: .infinity
+                )
         }
+        .defaultSize(width: 980, height: 700)
+        .windowResizability(.automatic)
 
         Window("Quick Entry", id: "quick-entry-panel") {
             QuickEntryPanelView()

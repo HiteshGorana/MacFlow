@@ -9,319 +9,330 @@ public struct DictationPlaceholderView: View {
     public init() {}
 
     public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 16) {
             Text("Dictation")
                 .font(.title3.bold())
-
-            Toggle(
-                "Enable Hold-to-Talk",
-                isOn: Binding(
-                    get: { container.holdToTalkEnabled },
-                    set: { container.setHoldToTalkEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable hold to talk dictation")
-
-            Toggle(
-                "Enable Optional Hands-Free Mode",
-                isOn: Binding(
-                    get: { container.handsFreeModeEnabled },
-                    set: { container.setHandsFreeModeEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable optional hands free mode")
-
-            Toggle(
-                "Enable Real-Time Partial Transcription",
-                isOn: Binding(
-                    get: { container.partialTranscriptionEnabled },
-                    set: { container.setPartialTranscriptionEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable real-time partial transcription")
-
-            Toggle(
-                "Enable Adaptive Trigger Coaching",
-                isOn: Binding(
-                    get: { container.adaptiveTriggerCoachingEnabled },
-                    set: { container.setAdaptiveTriggerCoachingEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable adaptive trigger coaching")
-
-            Toggle(
-                "Enable Confidence-Based Highlighting",
-                isOn: Binding(
-                    get: { container.confidenceHighlightingEnabled },
-                    set: { container.setConfidenceHighlightingEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Enable confidence based highlighting")
-
-            Toggle(
-                "Auto-Commit Final Transcript On Stop",
-                isOn: Binding(
-                    get: { container.finalTranscriptCommitEnabled },
-                    set: { container.setFinalTranscriptCommitEnabled($0) }
-                )
-            )
-            .accessibilityLabel("Auto commit final transcript on stop")
-
-            StatusPill(title: statusTitle, tone: statusTone)
-                .accessibilityValue(statusDescription)
-
-            Text(statusDescription)
+            Text("Control trigger behavior, live transcription, and commit settings.")
+                .font(.caption)
                 .foregroundStyle(.secondary)
 
-            VStack(alignment: .leading, spacing: 6) {
-                StatusPill(title: handsFreeTitle, tone: handsFreeTone)
-                    .accessibilityValue(handsFreeDescription)
-
-                Text(handsFreeDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Hands-free mode status")
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                StatusPill(title: coachingTitle, tone: coachingTone)
-                    .accessibilityValue(coachingDescription)
-
-                Text(coachingDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Adaptive trigger coaching status")
-
-                if let tip = container.adaptiveTriggerCoachingTip {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(tip.title)
-                            .font(.caption.weight(.semibold))
-                            .accessibilityLabel("Adaptive trigger coaching tip title")
-
-                        Text(tip.recommendedAction)
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Adaptive trigger coaching tip action")
-
-                        Button("Dismiss Coaching Tip") {
-                            container.dismissAdaptiveTriggerCoachingTip()
-                        }
-                        .font(.caption)
-                        .accessibilityLabel("Dismiss adaptive trigger coaching tip")
-                    }
-                    .padding(8)
-                    .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                }
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                StatusPill(title: confidenceTitle, tone: confidenceTone)
-                    .accessibilityValue(confidenceDescription)
-
-                Text(confidenceDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Confidence highlighting status")
-            }
-
-            VStack(alignment: .leading, spacing: 6) {
-                StatusPill(title: performanceTitle, tone: performanceTone)
-                    .accessibilityValue(performanceDescription)
-
-                Text(performanceDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Performance baseline status")
-
-                if !container.performanceOverBudgetReasons.isEmpty {
-                    Text(container.performanceOverBudgetReasons.joined(separator: " | "))
-                        .font(.caption2)
-                        .foregroundStyle(.red)
-                        .accessibilityLabel("Performance budget violations")
-                }
-            }
-
-            HStack(spacing: 10) {
-                if container.handsFreeModeEnabled {
-                    Button(container.isListening ? "Stop Hands-Free" : "Start Hands-Free") {
-                        container.toggleHandsFreeDictation(triggerSource: .ui)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!container.missingPermissions.isEmpty)
-                    .accessibilityLabel("Toggle hands free dictation")
-
-                    Button(container.isListening ? "Stop Trigger" : "Start Trigger") {
-                        container.toggleHandsFreeDictation(triggerSource: .hotkey)
-                    }
-                    .keyboardShortcut(.space, modifiers: [.command, .shift])
-                    .accessibilityLabel("Keyboard hands-free trigger")
-                    .help("Command+Shift+Space to toggle hands-free dictation.")
-                } else {
-                    HoldToTalkButton(
-                        isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
-                        isActive: container.isHoldToTalkActive,
-                        onPress: { container.beginHoldToTalk(triggerSource: .ui) },
-                        onRelease: { container.endHoldToTalk(reason: .userRelease) }
+            GroupBox("Trigger & Control") {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle(
+                        "Enable Hold-to-Talk",
+                        isOn: Binding(
+                            get: { container.holdToTalkEnabled },
+                            set: { container.setHoldToTalkEnabled($0) }
+                        )
                     )
-                    .frame(maxWidth: 220)
+                    .accessibilityLabel("Enable hold to talk dictation")
 
-                    Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
-                        if container.isHoldToTalkActive {
-                            container.endHoldToTalk(reason: .userRelease)
+                    Toggle(
+                        "Enable Optional Hands-Free Mode",
+                        isOn: Binding(
+                            get: { container.handsFreeModeEnabled },
+                            set: { container.setHandsFreeModeEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Enable optional hands free mode")
+
+                    HStack(spacing: 10) {
+                        if container.handsFreeModeEnabled {
+                            Button(container.isListening ? "Stop Hands-Free" : "Start Hands-Free") {
+                                container.toggleHandsFreeDictation(triggerSource: .ui)
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .disabled(!container.missingPermissions.isEmpty)
+                            .accessibilityLabel("Toggle hands free dictation")
+
+                            Button(container.isListening ? "Stop Trigger" : "Start Trigger") {
+                                container.toggleHandsFreeDictation(triggerSource: .hotkey)
+                            }
+                            .keyboardShortcut(.space, modifiers: [.command, .shift])
+                            .accessibilityLabel("Keyboard hands-free trigger")
                         } else {
-                            container.beginHoldToTalk(triggerSource: .hotkey)
+                            HoldToTalkButton(
+                                isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
+                                isActive: container.isHoldToTalkActive,
+                                onPress: { container.beginHoldToTalk(triggerSource: .ui) },
+                                onRelease: { container.endHoldToTalk(reason: .userRelease) }
+                            )
+                            .frame(maxWidth: 220)
+
+                            Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
+                                if container.isHoldToTalkActive {
+                                    container.endHoldToTalk(reason: .userRelease)
+                                } else {
+                                    container.beginHoldToTalk(triggerSource: .hotkey)
+                                }
+                            }
+                            .keyboardShortcut(.space, modifiers: [.command, .shift])
+                            .accessibilityLabel("Keyboard hold-to-talk trigger")
                         }
                     }
-                    .keyboardShortcut(.space, modifiers: [.command, .shift])
-                    .accessibilityLabel("Keyboard hold-to-talk trigger")
-                    .help("Command+Shift+Space to start and release trigger in bootstrap mode.")
-                }
 
-                Button("Simulate Interruption") {
-                    container.handleInterruption()
-                }
-                .accessibilityLabel("Simulate dictation interruption")
-
-                Button("Run Performance Check") {
-                    container.refreshPerformanceBaseline()
-                }
-                .accessibilityLabel("Run performance baseline check")
-
-                if container.isListening && container.partialTranscriptionEnabled {
-                    Button("Simulate Partial") {
-                        let seed = Int.random(in: 100...999)
-                        container.handlePartialTranscript(
-                            "Simulated live partial chunk \(seed)",
-                            stability: 0.82
-                        )
-                    }
-                    .accessibilityLabel("Simulate partial transcript update")
-                }
-
-                if container.lastError != nil {
-                    Button("Clear Error") {
-                        container.clearError()
-                    }
-                    .accessibilityLabel("Clear last error")
-                }
-            }
-
-            if let sessionId = container.activeSessionId {
-                Text("Active Session: \(sessionId.uuidString)")
-                    .font(.caption2)
-                    .textSelection(.enabled)
-            }
-
-            if let holdDuration = container.lastHoldToTalkDurationMs {
-                Text("Last hold duration: \(holdDuration) ms")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Last hold duration \(holdDuration) milliseconds")
-            }
-
-            Text(performanceSummaryLine)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Performance summary metrics")
-
-            if container.partialTranscriptionEnabled {
-                if container.isListening && !container.partialTranscript.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Live Partial")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                    if !container.missingPermissions.isEmpty {
                         Text(
-                            highlightedTranscript(
-                                text: container.partialTranscript,
-                                spans: container.partialTranscriptConfidenceSpans
-                            )
+                            "Permissions required: \(container.missingPermissions.map(\.displayName).joined(separator: ", "))"
                         )
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        if let blocked = container.missingPermissions.first {
+                            Button("Open \(blocked.displayName) Settings") {
+                                container.openPermissionSettings(for: blocked)
+                            }
                             .font(.caption)
-                            .lineLimit(2)
-                            .textSelection(.enabled)
-                            .accessibilityLabel("Live partial transcript")
-                        if container.confidenceHighlightingEnabled &&
-                            !container.partialTranscriptConfidenceSpans.isEmpty
-                        {
-                            Text(
-                                "\(container.partialTranscriptConfidenceSpans.count) low-confidence word(s) highlighted."
-                            )
-                            .font(.caption2)
-                            .foregroundStyle(.orange)
-                            .accessibilityLabel("Low confidence words highlighted")
                         }
-                        if let stability = container.partialTranscriptStability {
-                            Text("Stability: \(Int(stability * 100))%")
+                    }
+                }
+            }
+
+            GroupBox("Transcription Behavior") {
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(
+                        "Enable Real-Time Partial Transcription",
+                        isOn: Binding(
+                            get: { container.partialTranscriptionEnabled },
+                            set: { container.setPartialTranscriptionEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Enable real-time partial transcription")
+
+                    Toggle(
+                        "Enable Adaptive Trigger Coaching",
+                        isOn: Binding(
+                            get: { container.adaptiveTriggerCoachingEnabled },
+                            set: { container.setAdaptiveTriggerCoachingEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Enable adaptive trigger coaching")
+
+                    Toggle(
+                        "Enable Confidence-Based Highlighting",
+                        isOn: Binding(
+                            get: { container.confidenceHighlightingEnabled },
+                            set: { container.setConfidenceHighlightingEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Enable confidence based highlighting")
+
+                    Toggle(
+                        "Auto-Commit Final Transcript On Stop",
+                        isOn: Binding(
+                            get: { container.finalTranscriptCommitEnabled },
+                            set: { container.setFinalTranscriptCommitEnabled($0) }
+                        )
+                    )
+                    .accessibilityLabel("Auto commit final transcript on stop")
+                }
+            }
+
+            GroupBox("Runtime Status") {
+                VStack(alignment: .leading, spacing: 10) {
+                    StatusPill(title: statusTitle, tone: statusTone)
+                        .accessibilityValue(statusDescription)
+                    Text(statusDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+
+                    StatusPill(title: handsFreeTitle, tone: handsFreeTone)
+                        .accessibilityValue(handsFreeDescription)
+                    Text(handsFreeDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Hands-free mode status")
+
+                    StatusPill(title: coachingTitle, tone: coachingTone)
+                        .accessibilityValue(coachingDescription)
+                    Text(coachingDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Adaptive trigger coaching status")
+
+                    if let tip = container.adaptiveTriggerCoachingTip {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(tip.title)
+                                .font(.caption.weight(.semibold))
+                                .accessibilityLabel("Adaptive trigger coaching tip title")
+
+                            Text(tip.recommendedAction)
                                 .font(.caption2)
                                 .foregroundStyle(.secondary)
-                                .accessibilityLabel(
-                                    "Partial transcript stability \(Int(stability * 100)) percent")
+                                .accessibilityLabel("Adaptive trigger coaching tip action")
+
+                            Button("Dismiss Coaching Tip") {
+                                container.dismissAdaptiveTriggerCoachingTip()
+                            }
+                            .font(.caption)
+                            .accessibilityLabel("Dismiss adaptive trigger coaching tip")
                         }
+                        .padding(8)
+                        .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
                     }
-                    .padding(8)
-                    .background(.gray.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-                } else if container.isListening {
-                    Text("Listening for partial transcript...")
+
+                    StatusPill(title: confidenceTitle, tone: confidenceTone)
+                        .accessibilityValue(confidenceDescription)
+                    Text(confidenceDescription)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .accessibilityLabel("Listening for partial transcript")
-                }
-            } else {
-                Text("Real-time partial transcription is disabled.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+                        .accessibilityLabel("Confidence highlighting status")
 
-            VStack(alignment: .leading, spacing: 6) {
-                StatusPill(title: finalCommitTitle, tone: finalCommitTone)
-                    .accessibilityValue(finalCommitDescription)
-
-                Text(finalCommitDescription)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Final transcript commit status")
-            }
-
-            if !container.recentTranscriptSnippets.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Recent Final Snippets")
-                        .font(.caption.weight(.semibold))
+                    StatusPill(title: performanceTitle, tone: performanceTone)
+                        .accessibilityValue(performanceDescription)
+                    Text(performanceDescription)
+                        .font(.caption)
                         .foregroundStyle(.secondary)
+                        .accessibilityLabel("Performance baseline status")
 
-                    ForEach(container.recentTranscriptSnippets) { snippet in
-                        Text(snippet.text)
+                    StatusPill(title: finalCommitTitle, tone: finalCommitTone)
+                        .accessibilityValue(finalCommitDescription)
+                    Text(finalCommitDescription)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Final transcript commit status")
+
+                    Text(performanceSummaryLine)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Performance summary metrics")
+
+                    if !container.performanceOverBudgetReasons.isEmpty {
+                        Text(container.performanceOverBudgetReasons.joined(separator: " | "))
                             .font(.caption2)
-                            .lineLimit(1)
-                            .textSelection(.enabled)
-                            .accessibilityLabel("Recent transcript snippet")
+                            .foregroundStyle(.red)
+                            .accessibilityLabel("Performance budget violations")
                     }
                 }
-                .padding(8)
-                .background(.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             }
 
-            if !container.lastTranscript.isEmpty {
-                Text(
-                    highlightedTranscript(
-                        text: container.lastTranscript,
-                        spans: container.lastTranscriptConfidenceSpans
-                    )
-                )
-                    .font(.caption)
-                    .lineLimit(3)
-                    .textSelection(.enabled)
-                    .accessibilityLabel("Last transcript")
+            GroupBox("Live Preview") {
+                VStack(alignment: .leading, spacing: 10) {
+                    if container.partialTranscriptionEnabled {
+                        if container.isListening && !container.partialTranscript.isEmpty {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Live Partial")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                Text(
+                                    highlightedTranscript(
+                                        text: container.partialTranscript,
+                                        spans: container.partialTranscriptConfidenceSpans
+                                    )
+                                )
+                                .font(.caption)
+                                .lineLimit(3)
+                                .textSelection(.enabled)
+                                .accessibilityLabel("Live partial transcript")
+                                if let stability = container.partialTranscriptStability {
+                                    Text("Stability: \(Int(stability * 100))%")
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(8)
+                            .background(.gray.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                        } else if container.isListening {
+                            Text("Listening for partial transcript...")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityLabel("Listening for partial transcript")
+                        }
+                    } else {
+                        Text("Real-time partial transcription is disabled.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if !container.lastTranscript.isEmpty {
+                        Text(
+                            highlightedTranscript(
+                                text: container.lastTranscript,
+                                spans: container.lastTranscriptConfidenceSpans
+                            )
+                        )
+                        .font(.caption)
+                        .lineLimit(3)
+                        .textSelection(.enabled)
+                        .accessibilityLabel("Last transcript")
+                    }
+
+                    if !container.recentTranscriptSnippets.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Recent Final Snippets")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+
+                            ForEach(container.recentTranscriptSnippets) { snippet in
+                                Text(snippet.text)
+                                    .font(.caption2)
+                                    .lineLimit(1)
+                                    .textSelection(.enabled)
+                                    .accessibilityLabel("Recent transcript snippet")
+                            }
+                        }
+                        .padding(8)
+                        .background(.gray.opacity(0.06), in: RoundedRectangle(cornerRadius: 8))
+                    }
+                }
             }
 
-            if let lastError = container.lastError {
-                Text(lastError)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-                    .accessibilityLabel("Last error")
+            DisclosureGroup("Advanced Tools") {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 10) {
+                        Button("Simulate Interruption") {
+                            container.handleInterruption()
+                        }
+                        .accessibilityLabel("Simulate dictation interruption")
+
+                        Button("Run Performance Check") {
+                            container.refreshPerformanceBaseline()
+                        }
+                        .accessibilityLabel("Run performance baseline check")
+
+                        if container.isListening && container.partialTranscriptionEnabled {
+                            Button("Simulate Partial") {
+                                let seed = Int.random(in: 100...999)
+                                container.handlePartialTranscript(
+                                    "Simulated live partial chunk \(seed)",
+                                    stability: 0.82
+                                )
+                            }
+                            .accessibilityLabel("Simulate partial transcript update")
+                        }
+
+                        if container.lastError != nil {
+                            Button("Clear Error") {
+                                container.clearError()
+                            }
+                            .accessibilityLabel("Clear last error")
+                        }
+                    }
+
+                    if let sessionId = container.activeSessionId {
+                        Text("Active Session: \(sessionId.uuidString)")
+                            .font(.caption2)
+                            .textSelection(.enabled)
+                    }
+
+                    if let holdDuration = container.lastHoldToTalkDurationMs {
+                        Text("Last hold duration: \(holdDuration) ms")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let lastError = container.lastError {
+                        Text(lastError)
+                            .font(.caption)
+                            .foregroundStyle(.red)
+                            .accessibilityLabel("Last error")
+                    }
+                }
+                .padding(.top, 8)
             }
 
-            Spacer()
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
     }
 
