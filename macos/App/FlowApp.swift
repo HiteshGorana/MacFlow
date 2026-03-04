@@ -46,5 +46,12 @@ struct FlowApp: App {
                 .environmentObject(container)
                 .frame(minWidth: 620, minHeight: 420)
         }
+
+        Window("Quick Entry", id: "quick-entry-panel") {
+            QuickEntryPanelView()
+                .environmentObject(container)
+                .frame(minWidth: 460, minHeight: 320)
+        }
+        .defaultSize(width: 520, height: 360)
     }
 }

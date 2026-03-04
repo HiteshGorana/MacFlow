@@ -32,6 +32,7 @@ SwiftUI App (macos/App)
 - `macos/Features/Dictation`: hold-to-talk UX, session state, transcript rendering.
 - `macos/Features/Permissions`: microphone/speech/accessibility onboarding and recovery.
 - `macos/Features/Insertion`: insertion strategy state and user-visible outcomes.
+- `macos/Features/QuickEntry`: compact review/edit/insert panel with keyboard-first controls.
 - `macos/Features/Settings`: language, recognition preference, hotkey, diagnostics.
 - `macos/UI/`: reusable SwiftUI design-system components.
 - `macos/Core/`: business logic services and orchestration.

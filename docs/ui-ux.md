@@ -34,6 +34,7 @@ Design direction combines:
 ### 4.3 Quick Entry Panel (`v1.1`)
 - Compact keyboard-triggered overlay for fast open/speak/review/insert flow.
 - Displays live transcript and insertion result.
+- Supports keyboard actions for dictation toggle, insert, and close.
 - Auto-dismisses on success; stays visible on actionable failure.
 
 ### 4.4 Settings Window (`v1`)

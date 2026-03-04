@@ -5,6 +5,7 @@ import SwiftUI
 
 public struct StatusMenuView: View {
     @EnvironmentObject private var container: AppContainer
+    @Environment(\.openWindow) private var openWindow
 
     public init() {}
 
@@ -53,6 +54,22 @@ public struct StatusMenuView: View {
 
             Button("Insert Sample Text") {
                 container.handleFinalTranscript("Flow bootstrap transcript sample.")
+            }
+
+            Button("Open Quick Entry Panel") {
+                container.openQuickEntryPanel()
+                openWindow(id: "quick-entry-panel")
+            }
+            .keyboardShortcut("k", modifiers: [.command, .shift])
+            .disabled(!container.quickEntryPanelEnabled)
+            .accessibilityLabel("Open quick entry panel")
+
+            if !container.quickEntryLastCommittedText.isEmpty {
+                Text("Last Quick Entry insert: \(container.quickEntryLastCommittedText)")
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Last quick entry insert")
             }
 
             if container.partialTranscriptionEnabled && container.isListening {

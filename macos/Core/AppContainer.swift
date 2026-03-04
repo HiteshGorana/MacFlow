@@ -24,6 +24,14 @@ public final class AppContainer: ObservableObject {
     @Published public private(set) var holdToTalkEnabled: Bool
     @Published public private(set) var partialTranscriptionEnabled: Bool
     @Published public private(set) var finalTranscriptCommitEnabled: Bool
+    @Published public private(set) var quickEntryPanelEnabled: Bool
+    @Published public private(set) var quickEntryPanelState: QuickEntryPanelState = .hidden
+    @Published public private(set) var quickEntryActionState: QuickEntryActionState = .idle
+    @Published public private(set) var quickEntryStatusMessage: String?
+    @Published public private(set) var quickEntryDraftText = ""
+    @Published public private(set) var quickEntryLastCommittedText = ""
+    @Published public private(set) var quickEntryOpenCount = 0
+    @Published public private(set) var quickEntryInsertCount = 0
     @Published public private(set) var accessibilityInsertionEnabled: Bool
     @Published public private(set) var fallbackInsertionEnabled: Bool
     @Published public private(set) var insertionState: InsertionExecutionState = .idle
@@ -124,6 +132,7 @@ public final class AppContainer: ObservableObject {
         self.holdToTalkEnabled = configStore.config.holdToTalkEnabled
         self.partialTranscriptionEnabled = configStore.config.partialTranscriptionEnabled
         self.finalTranscriptCommitEnabled = configStore.config.finalTranscriptCommitEnabled
+        self.quickEntryPanelEnabled = configStore.config.quickEntryPanelEnabled
         self.accessibilityInsertionEnabled = configStore.config.accessibilityInsertionEnabled
         self.fallbackInsertionEnabled = configStore.config.fallbackInsertionEnabled
 
@@ -334,6 +343,145 @@ public final class AppContainer: ObservableObject {
         refreshPerformanceBaselineInternal(silentSuccess: true)
     }
 
+    public func openQuickEntryPanel() {
+        guard quickEntryPanelEnabled else {
+            quickEntryPanelState = .error
+            quickEntryActionState = .failed
+            quickEntryStatusMessage = "Quick Entry Panel is disabled in settings."
+            return
+        }
+
+        quickEntryOpenCount += 1
+        quickEntryPanelState = .ready
+        quickEntryActionState = .idle
+        if quickEntryDraftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            quickEntryDraftText = lastTranscript
+        }
+        quickEntryStatusMessage = "Quick Entry is ready. Start dictation or edit text."
+    }
+
+    public func closeQuickEntryPanel() {
+        if quickEntryPanelState == .dictating, isListening {
+            stopQuickEntryDictation()
+        }
+        quickEntryPanelState = .hidden
+        quickEntryActionState = .idle
+        quickEntryStatusMessage = nil
+    }
+
+    public func setQuickEntryPanelEnabled(_ isEnabled: Bool) {
+        quickEntryPanelEnabled = isEnabled
+        if !isEnabled {
+            closeQuickEntryPanel()
+        }
+
+        var config = configStore.config
+        config.quickEntryPanelEnabled = isEnabled
+        configStore.config = config
+
+        persistSettingsUpdate(
+            patch: ConfigPatch(quickEntryPanelEnabled: isEnabled),
+            savingMessage: "Saving Quick Entry settings...",
+            successMessage: "Quick Entry settings saved.",
+            failureMessage: "Unable to save Quick Entry settings.",
+            diagnosticsKey: "config.update.quickEntryPanelEnabled:\(isEnabled)"
+        )
+    }
+
+    public func setQuickEntryDraftText(_ text: String) {
+        quickEntryDraftText = text
+        if quickEntryPanelState == .success {
+            quickEntryPanelState = .reviewing
+        }
+    }
+
+    public func clearQuickEntryDraft() {
+        quickEntryDraftText = ""
+        if quickEntryPanelState != .hidden {
+            quickEntryPanelState = .ready
+            quickEntryStatusMessage = "Draft cleared."
+        }
+    }
+
+    public func startQuickEntryDictation(targetAppBundleId: String? = nil) {
+        guard quickEntryPanelEnabled else {
+            quickEntryPanelState = .error
+            quickEntryActionState = .failed
+            quickEntryStatusMessage = "Quick Entry Panel is disabled in settings."
+            return
+        }
+
+        if quickEntryPanelState == .hidden {
+            openQuickEntryPanel()
+        }
+
+        quickEntryPanelState = .dictating
+        quickEntryActionState = .active
+        quickEntryStatusMessage = "Listening..."
+        startDictation(triggerSource: .ui, targetAppBundleId: targetAppBundleId)
+
+        if !isListening {
+            quickEntryPanelState = .error
+            quickEntryActionState = .failed
+            quickEntryStatusMessage = lastError ?? "Unable to start dictation for Quick Entry."
+        }
+    }
+
+    public func stopQuickEntryDictation() {
+        guard quickEntryPanelState == .dictating else { return }
+        guard isListening else {
+            quickEntryPanelState = .reviewing
+            quickEntryActionState = .idle
+            quickEntryStatusMessage = "Dictation stopped. Review draft text."
+            return
+        }
+
+        stopDictation(reason: .userCancel)
+        quickEntryDraftText = lastTranscript
+        quickEntryPanelState = .reviewing
+        quickEntryActionState = .idle
+        quickEntryStatusMessage = "Review transcript and insert when ready."
+    }
+
+    @discardableResult
+    public func insertQuickEntryDraft(targetAppBundleId: String? = nil) -> Bool {
+        let normalizedText = quickEntryDraftText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !normalizedText.isEmpty else {
+            quickEntryPanelState = .error
+            quickEntryActionState = .failed
+            quickEntryStatusMessage = "No draft text to insert."
+            return false
+        }
+
+        quickEntryPanelState = .inserting
+        quickEntryActionState = .active
+        quickEntryStatusMessage = "Inserting from Quick Entry..."
+
+        let sessionId = UUID()
+        performAccessibilityInsertion(
+            text: normalizedText,
+            sessionId: sessionId,
+            targetAppBundleId: targetAppBundleId,
+            isAutoCommit: false,
+            updatesFinalCommitState: false
+        )
+
+        if insertionState == .success {
+            quickEntryInsertCount += 1
+            quickEntryLastCommittedText = normalizedText
+            quickEntryPanelState = .success
+            quickEntryActionState = .success
+            quickEntryStatusMessage = "Inserted successfully."
+            closeQuickEntryPanel()
+            return true
+        }
+
+        quickEntryPanelState = .error
+        quickEntryActionState = .failed
+        quickEntryStatusMessage = insertionStatusMessage ?? "Quick Entry insertion failed."
+        return false
+    }
+
     public func handlePartialTranscript(_ text: String, stability: Double) {
         guard partialTranscriptionEnabled else { return }
         guard isListening, let sessionId = activeSessionId else { return }
@@ -342,6 +490,9 @@ public final class AppContainer: ObservableObject {
         partialTranscript = text
         partialTranscriptStability = clampedStability
         partialUpdateCount += 1
+        if quickEntryPanelState == .dictating {
+            quickEntryDraftText = text
+        }
 
         if firstPartialLatencyMs == nil, let startedAt = dictationStartedAtMs {
             let latencyMs = Int(max(0, currentTimestampMs() - startedAt))
@@ -419,6 +570,12 @@ public final class AppContainer: ObservableObject {
             lastCompletedSessionId = sessionId
             finalTranscriptCommitState = .committed
             finalTranscriptCommitMessage = "Final transcript committed to history."
+            if quickEntryPanelState == .dictating {
+                quickEntryDraftText = normalizedText
+                quickEntryPanelState = .reviewing
+                quickEntryActionState = .idle
+                quickEntryStatusMessage = "Review transcript and insert when ready."
+            }
             if !isListening {
                 sessionState = .completed(sessionId: sessionId)
             }
@@ -480,6 +637,11 @@ public final class AppContainer: ObservableObject {
             recoverable: true,
             recommendedAction: "Retry dictation."
         )
+        if quickEntryPanelState == .dictating {
+            quickEntryPanelState = .error
+            quickEntryActionState = .failed
+            quickEntryStatusMessage = message
+        }
     }
 
     public func startPermissionOnboarding() {

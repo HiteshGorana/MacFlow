@@ -30,6 +30,7 @@ public struct SettingsRootView: View {
 
 private struct RecognitionPreferenceView: View {
     @EnvironmentObject private var container: AppContainer
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -110,6 +111,15 @@ private struct RecognitionPreferenceView: View {
             )
             .accessibilityLabel("Auto commit final transcript on stop")
 
+            Toggle(
+                "Enable Quick Entry Panel",
+                isOn: Binding(
+                    get: { container.quickEntryPanelEnabled },
+                    set: { container.setQuickEntryPanelEnabled($0) }
+                )
+            )
+            .accessibilityLabel("Enable quick entry panel")
+
             StatusPill(title: settingsStatusTitle, tone: settingsStatusTone)
                 .accessibilityValue(settingsStatusMessage)
 
@@ -127,6 +137,13 @@ private struct RecognitionPreferenceView: View {
                 container.refreshPerformanceBaseline()
             }
             .accessibilityLabel("Run performance baseline check")
+
+            Button("Open Quick Entry Panel") {
+                container.openQuickEntryPanel()
+                openWindow(id: "quick-entry-panel")
+            }
+            .disabled(!container.quickEntryPanelEnabled)
+            .accessibilityLabel("Open quick entry panel")
 
             Spacer()
         }

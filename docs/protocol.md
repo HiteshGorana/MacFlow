@@ -47,6 +47,7 @@ Fields:
   - `patch.finalTranscriptCommitEnabled: Bool?`
   - `patch.accessibilityInsertionEnabled: Bool?`
   - `patch.fallbackInsertionEnabled: Bool?`
+  - `patch.quickEntryPanelEnabled: Bool?`
   - `patch.enforceSingleSession: Bool?`
   - `patch.didCompletePermissionOnboarding: Bool?`
 - `source`: `settings | startup | migration`

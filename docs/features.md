@@ -77,6 +77,7 @@ Allow one-click snippet copy from the menu bar with explicit success/failure fee
 
 ### 15. Quick Entry Panel
 Add a compact, keyboard-first quick entry surface for manual open/edit/insert flow.
+Support dictation into editable draft text and manual insert with auto-dismiss on success.
 
 ### 16. Post-Insert Undo
 Allow undo of most recent insertion for a short window (3-5 seconds).
