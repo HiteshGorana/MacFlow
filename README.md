@@ -2,6 +2,32 @@
 
 Flow is a macOS-native voice-to-text app built with Swift + SwiftUI using Apple Speech (`SFSpeechRecognizer` + `AVAudioEngine`).
 
+## Features (Simple)
+
+- Hold-to-talk dictation (press and hold trigger to speak).
+- Real-time partial transcript while you are speaking.
+- Final transcript commit when you release.
+- On-device speech recognition preference (privacy-first).
+- Single-session safety guards (no overlapping dictation sessions).
+- Accessibility-first text insertion into focused app.
+- Fallback insert/copy if direct insert fails.
+- Post-insert undo window for quick rollback.
+- Permission onboarding and recovery actions.
+- Error pipeline with retry/copy/open-settings shortcuts.
+- Global menu bar app with quick controls.
+- Voice waveform capsule during live dictation.
+- Menu bar status feedback and recent snippets.
+- Configurable settings with save-state feedback.
+- Light/Dark appearance setting (Dark default).
+- Input language and performance profile controls.
+- Local diagnostics (refresh/export/clear) for debugging.
+- Privacy baseline (local-first, no raw audio retention by default).
+- Performance baseline checks (latency, CPU, memory health states).
+- Quick Entry panel for manual draft/edit/insert.
+- Text Expander snippets (`:trigger` -> long text) with app filters.
+- Spoken Snippets (spoken phrase -> expanded final text).
+- Snippet search, enable/disable, edit/delete, and preview testing.
+
 ## Requirements
 
 - macOS 14+
