@@ -38,7 +38,7 @@ struct FlowApp: App {
         let loginManager = LaunchAtLoginManager()
         launchAtLoginManager = loginManager
 
-        hotkeyMonitor = GlobalHotkeyMonitor(
+        let configuredHotkeyMonitor = GlobalHotkeyMonitor(
             onPress: {
                 let targetApp = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
                 if appContainer.handsFreeModeEnabled {
@@ -62,8 +62,11 @@ struct FlowApp: App {
                 }
             }
         )
-        hotkeyMonitor.start()
-        loginManager.apply(enabled: appContainer.launchAtLoginEnabled)
+        hotkeyMonitor = configuredHotkeyMonitor
+        DispatchQueue.main.async {
+            configuredHotkeyMonitor.start()
+            loginManager.apply(enabled: appContainer.launchAtLoginEnabled)
+        }
     }
 
     var body: some Scene {
