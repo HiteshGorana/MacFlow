@@ -179,6 +179,9 @@ public final class AppContainer: ObservableObject {
     private let performanceBudget = PerformanceBudget.v1
     private let waveformSampleCount = 11
     private let waveformIdleLevel = 0.1
+    private let waveformPublishMinIntervalMs: Int64 = 56
+    private let waveformLevelPublishMinDelta = 0.02
+    private let waveformSamplePublishMinDelta = 0.03
     private let minimumUserReleaseTailCaptureDelayMs = 260
     private let maximumUserReleaseTailCaptureDelayMs = 420
     private let highInputTailCaptureThreshold = 0.12
@@ -198,8 +201,11 @@ public final class AppContainer: ObservableObject {
     private var pendingHoldToTalkFinalizingHideWorkItem: DispatchWorkItem?
     private var fallbackTargetAppBundleId: String?
     private var textExpanderInputBuffer = ""
+    private var textExpanderBufferedBoundaryContext: String?
+    private var textExpanderTriggerStartCharacters = Set<Character>()
     private var textExpanderSuppressedUntilMs: Int64 = 0
     private var textExpanderLastObservedAppBundleId: String?
+    private var lastWaveformPublishAtMs: Int64 = 0
     private var postInsertUndoExpiresAtMs: Int64?
     private var postInsertUndoTargetAppBundleId: String?
     private var lastTranscriptConfidenceValue: Double?
@@ -729,7 +735,7 @@ public final class AppContainer: ObservableObject {
         guard textExpanderEnabled != isEnabled else { return }
         textExpanderEnabled = isEnabled
         if !isEnabled {
-            textExpanderInputBuffer.removeAll(keepingCapacity: false)
+            clearTextExpanderTrackingState(keepingCapacity: false)
             textExpanderLastObservedAppBundleId = nil
         }
 
@@ -1116,15 +1122,39 @@ public final class AppContainer: ObservableObject {
     public func handleInputAudioLevel(_ level: Double) {
         guard isListening else { return }
         let clamped = min(max(level, 0), 1)
-        inputAudioLevel = clamped
-        waveformSamples = appendWaveformSample(normalizedWaveformLevel(from: clamped))
+        let nowMs = currentTimestampMs()
+        let normalizedSample = normalizedWaveformLevel(from: clamped)
+        let levelDelta = abs(clamped - inputAudioLevel)
+        let sampleDelta = abs(normalizedSample - (waveformSamples.last ?? waveformIdleLevel))
+        let isPublishIntervalReached = (nowMs - lastWaveformPublishAtMs) >= waveformPublishMinIntervalMs
+
+        guard
+            isPublishIntervalReached
+                || levelDelta >= waveformLevelPublishMinDelta
+                || sampleDelta >= waveformSamplePublishMinDelta
+        else {
+            return
+        }
+
+        if levelDelta >= 0.001 || isPublishIntervalReached {
+            inputAudioLevel = clamped
+        }
+        if sampleDelta >= 0.001 || isPublishIntervalReached {
+            waveformSamples = appendWaveformSample(normalizedSample)
+        }
+        lastWaveformPublishAtMs = nowMs
     }
 
     public func handleTextInputEvent(_ event: TextInputEvent) {
-        textExpanderMonitorEventCount += 1
+        let trackDetailedMetrics = developerModeEnabled
+        if trackDetailedMetrics {
+            textExpanderMonitorEventCount += 1
+        }
 
         guard textExpanderEnabled else {
-            textExpanderSkipCount += 1
+            if trackDetailedMetrics {
+                textExpanderSkipCount += 1
+            }
             logThrottledDiagnostic(
                 .info("text_expander.skip.disabled"),
                 key: "text_expander.skip.disabled",
@@ -1134,44 +1164,65 @@ public final class AppContainer: ObservableObject {
             return
         }
         guard textExpanderRuntimeState == .monitoring else {
-            textExpanderSkipCount += 1
+            if trackDetailedMetrics {
+                textExpanderSkipCount += 1
+            }
             return
         }
         guard !isListening else {
-            textExpanderSkipCount += 1
+            if trackDetailedMetrics {
+                textExpanderSkipCount += 1
+            }
             return
         }
 
         let nowMs = currentTimestampMs()
         if nowMs < textExpanderSuppressedUntilMs {
-            textExpanderSkipCount += 1
+            if trackDetailedMetrics {
+                textExpanderSkipCount += 1
+            }
             return
         }
 
         if textExpanderLastObservedAppBundleId != event.targetAppBundleId {
             textExpanderLastObservedAppBundleId = event.targetAppBundleId
-            textExpanderInputBuffer.removeAll(keepingCapacity: true)
+            clearTextExpanderTrackingState(keepingCapacity: true)
         }
 
         if event.isBackspace {
             if !textExpanderInputBuffer.isEmpty {
                 textExpanderInputBuffer.removeLast()
             }
+            if textExpanderInputBuffer.isEmpty {
+                textExpanderBufferedBoundaryContext = nil
+            }
             return
         }
 
         guard let character = event.lastCharacter else {
-            textExpanderSkipCount += 1
+            if trackDetailedMetrics {
+                textExpanderSkipCount += 1
+            }
             return
         }
 
         if let boundaryText = textExpanderBoundaryText(for: character, keyCode: event.keyCode) {
+            guard !textExpanderInputBuffer.isEmpty else {
+                if trackDetailedMetrics {
+                    textExpanderSkipCount += 1
+                }
+                textExpanderBufferedBoundaryContext = textExpanderShouldCaptureBoundaryText(boundaryText)
+                    ? boundaryText
+                    : nil
+                return
+            }
+
             let didExpand = attemptTextExpansion(
                 boundaryText: boundaryText,
                 targetAppBundleId: event.targetAppBundleId
             )
             if didExpand {
-                textExpanderInputBuffer.removeAll(keepingCapacity: true)
+                clearTextExpanderTrackingState(keepingCapacity: true)
             } else if textExpanderShouldCaptureBoundaryText(boundaryText) {
                 textExpanderInputBuffer.append(contentsOf: boundaryText)
                 if textExpanderInputBuffer.count > maxTextExpanderInputBufferLength {
@@ -1179,15 +1230,32 @@ public final class AppContainer: ObservableObject {
                         textExpanderInputBuffer.count - maxTextExpanderInputBufferLength
                     )
                 }
+            } else {
+                clearTextExpanderTrackingState(keepingCapacity: true)
             }
             return
         }
 
         guard textExpanderShouldCapture(character: character) else {
-            textExpanderSkipCount += 1
+            if trackDetailedMetrics {
+                textExpanderSkipCount += 1
+            }
             return
         }
 
+        if textExpanderInputBuffer.isEmpty {
+            guard textExpanderShouldStartTracking(with: character) else {
+                if trackDetailedMetrics {
+                    textExpanderSkipCount += 1
+                }
+                return
+            }
+            if let boundaryContext = textExpanderBufferedBoundaryContext {
+                textExpanderInputBuffer.append(contentsOf: boundaryContext)
+            }
+        }
+
+        textExpanderBufferedBoundaryContext = nil
         textExpanderInputBuffer.append(character)
         if textExpanderInputBuffer.count > maxTextExpanderInputBufferLength {
             textExpanderInputBuffer.removeFirst(
@@ -2438,8 +2506,11 @@ public final class AppContainer: ObservableObject {
     }
 
     private func refreshTextExpanderRuntimeState() {
+        refreshTextExpanderTriggerStartCharacters()
+
         if !textExpanderEnabled {
             textInputMonitorService.stopMonitoring()
+            clearTextExpanderTrackingState(keepingCapacity: false)
             textExpanderRuntimeState = .disabled
             textExpanderStatusMessage = "Text Expander is disabled."
             return
@@ -2447,6 +2518,7 @@ public final class AppContainer: ObservableObject {
 
         if isListening {
             textInputMonitorService.stopMonitoring()
+            clearTextExpanderTrackingState(keepingCapacity: true)
             textExpanderRuntimeState = .paused
             textExpanderStatusMessage = "Text Expander is paused while dictation is active."
             return
@@ -2454,6 +2526,7 @@ public final class AppContainer: ObservableObject {
 
         if textExpanderSnippets.isEmpty {
             textInputMonitorService.stopMonitoring()
+            clearTextExpanderTrackingState(keepingCapacity: false)
             textExpanderRuntimeState = .paused
             textExpanderStatusMessage = "Add a snippet to start Text Expander."
             return
@@ -2462,6 +2535,7 @@ public final class AppContainer: ObservableObject {
         let inputMonitoringStatus = permissionStatuses[.inputMonitoring] ?? permissionService.status(for: .inputMonitoring)
         guard inputMonitoringStatus == .authorized else {
             textInputMonitorService.stopMonitoring()
+            clearTextExpanderTrackingState(keepingCapacity: true)
             textExpanderRuntimeState = .permissionRequired
             textExpanderStatusMessage = "Input Monitoring permission is required for Text Expander."
             return
@@ -2475,6 +2549,7 @@ public final class AppContainer: ObservableObject {
             }
         } catch {
             textInputMonitorService.stopMonitoring()
+            clearTextExpanderTrackingState(keepingCapacity: true)
             textExpanderRuntimeState = .failed
             textExpanderStatusMessage = "Unable to start Text Expander monitoring."
             diagnosticsService.log(.error("text_expander.monitor.start_failed"))
@@ -2482,6 +2557,7 @@ public final class AppContainer: ObservableObject {
     }
 
     private func attemptTextExpansion(boundaryText: String?, targetAppBundleId: String?) -> Bool {
+        let trackDetailedMetrics = developerModeEnabled
         let resolution = textExpansionEngine.resolve(
             in: textExpanderInputBuffer,
             snippets: textExpanderSnippets,
@@ -2490,11 +2566,15 @@ public final class AppContainer: ObservableObject {
 
         switch resolution {
         case .match(let match):
-            textExpanderMatchCount += 1
+            if trackDetailedMetrics {
+                textExpanderMatchCount += 1
+            }
             executeTextExpansion(match: match, boundaryText: boundaryText, targetAppBundleId: targetAppBundleId)
             return true
         case .noMatch(let reason):
-            textExpanderSkipCount += 1
+            if trackDetailedMetrics {
+                textExpanderSkipCount += 1
+            }
             switch reason {
             case .emptyBuffer, .noEnabledSnippets, .noTriggerMatch:
                 break
@@ -2612,6 +2692,23 @@ public final class AppContainer: ObservableObject {
 
     private func textExpanderShouldCaptureBoundaryText(_ boundaryText: String) -> Bool {
         boundaryText == " " || boundaryText == "\t"
+    }
+
+    private func refreshTextExpanderTriggerStartCharacters() {
+        textExpanderTriggerStartCharacters = Set(
+            textExpanderSnippets
+                .filter { $0.isEnabled }
+                .compactMap { $0.normalizedTrigger.first }
+        )
+    }
+
+    private func textExpanderShouldStartTracking(with character: Character) -> Bool {
+        textExpanderTriggerStartCharacters.contains(character)
+    }
+
+    private func clearTextExpanderTrackingState(keepingCapacity: Bool) {
+        textExpanderInputBuffer.removeAll(keepingCapacity: keepingCapacity)
+        textExpanderBufferedBoundaryContext = nil
     }
 
     private static func snippetSortOrder(lhs: TextExpanderSnippet, rhs: TextExpanderSnippet) -> Bool {
@@ -3742,6 +3839,7 @@ public final class AppContainer: ObservableObject {
     private func resetWaveformState() {
         inputAudioLevel = 0
         waveformSamples = Array(repeating: waveformIdleLevel, count: waveformSampleCount)
+        lastWaveformPublishAtMs = 0
     }
 
     private func clearPartialTranscriptState(resetLatency: Bool) {

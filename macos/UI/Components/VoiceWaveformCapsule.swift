@@ -52,11 +52,11 @@ public struct VoiceWaveformCapsule: View {
     private func content(displaySamples: [Double]) -> some View {
         switch phase {
         case .listening:
-            TimelineView(.periodic(from: .now, by: 1.0 / 30.0)) { timeline in
+            TimelineView(.periodic(from: .now, by: 1.0 / 20.0)) { timeline in
                 listeningWaveform(displaySamples: displaySamples, time: timeline.date)
             }
         case .finalizing:
-            TimelineView(.periodic(from: .now, by: 1.0 / 14.0)) { timeline in
+            TimelineView(.periodic(from: .now, by: 1.0 / 10.0)) { timeline in
                 finalizingWaveform(time: timeline.date)
             }
         }
@@ -95,7 +95,6 @@ public struct VoiceWaveformCapsule: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .opacity(0.88 + (averageLevel * 0.05))
-        .animation(.easeOut(duration: 0.06), value: displaySamples)
     }
 
     private func listeningWaveform(displaySamples: [Double], time: Date) -> some View {
@@ -231,10 +230,9 @@ public struct VoiceWaveformCapsule: View {
         return baseSamples.enumerated().map { index, sample in
             let centerDistance = abs(Double(index) - centerIndex)
             let centerWeight = 1 - (centerDistance / max(1, centerIndex))
-            let ripple = sin((t * 8.8) + (Double(index) * 0.40)) * 0.012 * centerWeight
-            let shimmer = sin((t * 12.6) + (Double(index) * 0.92)) * 0.0028
+            let ripple = sin((t * 7.2) + (Double(index) * 0.46)) * 0.011 * centerWeight
             let motionFloor = breathingFloor + (centerWeight * 0.008)
-            let mixed = sample + ripple + shimmer
+            let mixed = sample + ripple
             let responsive = (sample * 0.82) + (mixed * 0.18)
             return min(1, max(motionFloor, responsive))
         }

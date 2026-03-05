@@ -28,8 +28,8 @@ public final class NativeSpeechService:
     private let audioEngine = AVAudioEngine()
     private let stopFinalResultSettleIntervalSeconds = 0.18
     private let inputLevelFloorDb = -55.0
-    private let minInputLevelDispatchInterval = 1.0 / 20.0
-    private let minInputLevelDeltaForDispatch = 0.02
+    private let minInputLevelDispatchInterval = 1.0 / 15.0
+    private let minInputLevelDeltaForDispatch = 0.03
     private var recognizer: SFSpeechRecognizer?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?

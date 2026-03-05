@@ -1,6 +1,5 @@
 import FlowCore
 import FlowUI
-import Combine
 import SwiftUI
 
 public struct InsertionPlaceholderView: View {
@@ -193,8 +192,8 @@ public struct InsertionPlaceholderView: View {
         .onAppear {
             container.refreshPostInsertUndoState()
         }
-        .onReceive(undoRefreshTimer) { _ in
-            container.refreshPostInsertUndoState()
+        .task(id: container.postInsertUndoState) {
+            await refreshUndoStateWhileAvailable()
         }
     }
 
@@ -359,7 +358,17 @@ public struct InsertionPlaceholderView: View {
         }
     }
 
-    private var undoRefreshTimer: Publishers.Autoconnect<Timer.TimerPublisher> {
-        Timer.publish(every: 0.3, on: .main, in: .common).autoconnect()
+    private func refreshUndoStateWhileAvailable() async {
+        while await MainActor.run(body: { container.postInsertUndoState == .available }) {
+            do {
+                try await Task.sleep(nanoseconds: 300_000_000)
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                container.refreshPostInsertUndoState()
+            }
+        }
     }
 }
