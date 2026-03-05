@@ -2,7 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CONFIGURATION="${1:-debug}"
+CONFIGURATION="debug"
+OPEN_AFTER_BUILD=1
 BUNDLE_ID="${FLOW_BUNDLE_ID:-com.flowapp.dev}"
 APP_NAME="Flow"
 APP_DIR="$ROOT_DIR/.build/${APP_NAME}.app"
@@ -12,12 +13,28 @@ RESOURCES_DIR="$CONTENTS_DIR/Resources"
 ICON_NAME="AppIcon"
 ICON_PATH="$ROOT_DIR/assets/icons/${ICON_NAME}.icns"
 
-if [[ "$CONFIGURATION" != "debug" && "$CONFIGURATION" != "release" ]]; then
-    echo "Usage: $0 [debug|release]"
-    exit 1
-fi
+for arg in "$@"; do
+    case "$arg" in
+        debug|release)
+            CONFIGURATION="$arg"
+            ;;
+        --no-open)
+            OPEN_AFTER_BUILD=0
+            ;;
+        *)
+            echo "Usage: $0 [debug|release] [--no-open]"
+            exit 1
+            ;;
+    esac
+done
 
 pushd "$ROOT_DIR" >/dev/null
+SWIFT_MODULE_CACHE="/tmp/swift-module-cache"
+SWIFTPM_CACHE="/tmp/swiftpm-cache"
+mkdir -p "$SWIFT_MODULE_CACHE" "$SWIFTPM_CACHE"
+
+SWIFTPM_MODULECACHE_OVERRIDE="$SWIFT_MODULE_CACHE" \
+CLANG_MODULE_CACHE_PATH="$SWIFT_MODULE_CACHE" \
 swift build -c "$CONFIGURATION" --product FlowApp
 
 BIN_PATH="$ROOT_DIR/.build/$CONFIGURATION/FlowApp"
@@ -75,12 +92,15 @@ cat >"$CONTENTS_DIR/Info.plist" <<EOF
 EOF
 
 codesign --force --deep --sign - "$APP_DIR" >/dev/null
-open -n "$APP_DIR"
-
-echo "Launched $APP_DIR"
-echo "Bundle Identifier: $BUNDLE_ID"
-echo "If permission state is stale, reset with:"
-echo "  tccutil reset Microphone $BUNDLE_ID"
-echo "  tccutil reset SpeechRecognition $BUNDLE_ID"
-echo "  tccutil reset Accessibility $BUNDLE_ID"
+if [[ "$OPEN_AFTER_BUILD" -eq 1 ]]; then
+    open -n "$APP_DIR"
+    echo "Launched $APP_DIR"
+    echo "Bundle Identifier: $BUNDLE_ID"
+    echo "If permission state is stale, reset with:"
+    echo "  tccutil reset Microphone $BUNDLE_ID"
+    echo "  tccutil reset SpeechRecognition $BUNDLE_ID"
+    echo "  tccutil reset Accessibility $BUNDLE_ID"
+else
+    echo "Built app bundle at $APP_DIR"
+fi
 popd >/dev/null

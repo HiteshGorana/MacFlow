@@ -63,6 +63,19 @@ ditto .build/Flow.app /Applications/Flow.app
 open -a Flow
 ```
 
+## Create a Drag-to-Applications Installer (DMG)
+
+Create a styled installer window like a typical macOS app installer:
+
+```bash
+./scripts/create-installer-dmg.sh release
+```
+
+Output:
+- `dist/Flow-Installer-release.dmg`
+
+Open the DMG and drag `Flow.app` into `Applications`.
+
 ## First-Run Permissions
 
 Grant these when prompted:
