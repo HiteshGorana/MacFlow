@@ -6,68 +6,98 @@ import SwiftUI
 public struct SettingsRootView: View {
     @EnvironmentObject private var container: AppContainer
     @State private var selectedTab: SettingsTab = .general
+    @State private var showSaveToast = false
+    @State private var saveToastMessage = "Settings saved"
 
     public init() {}
 
     public var body: some View {
-        TabView(selection: $selectedTab) {
-            ScrollableSettingsPage {
-                GeneralSettingsView()
-            }
-                .tag(SettingsTab.general)
-                .tabItem { Label("General", systemImage: "gearshape") }
+        VStack(spacing: 0) {
+            SettingsTabStrip(
+                selectedTab: $selectedTab,
+                primaryTabs: SettingsTab.primaryTabs,
+                developerTabs: container.developerModeEnabled ? SettingsTab.developerTabs : []
+            )
+            .padding(.horizontal, 14)
+            .padding(.top, 12)
+            .padding(.bottom, 12)
+            .background(Color(nsColor: .windowBackgroundColor))
+
+            Divider()
 
             ScrollableSettingsPage {
-                TextExpanderSettingsView()
+                settingsDetailView
             }
-                .tag(SettingsTab.textExpander)
-                .tabItem { Label("Text Expander", systemImage: "text.insert") }
-
-            ScrollableSettingsPage {
-                SpokenSnippetsSettingsView()
-            }
-                .tag(SettingsTab.spokenSnippets)
-                .tabItem { Label("Spoken Snippets", systemImage: "waveform.and.mic") }
-
-            ScrollableSettingsPage {
-                DictationPlaceholderView()
-            }
-                .tag(SettingsTab.dictation)
-                .tabItem { Label("Dictation", systemImage: "mic") }
-
-            if container.developerModeEnabled {
-                ScrollableSettingsPage {
-                    RecognitionPreferenceView()
-                }
-                    .tag(SettingsTab.recognition)
-                    .tabItem { Label("Recognition", systemImage: "cpu") }
-            }
-
-            ScrollableSettingsPage {
-                PermissionsPlaceholderView()
-            }
-                .tag(SettingsTab.permissions)
-                .tabItem { Label("Permissions", systemImage: "hand.raised") }
-
-            ScrollableSettingsPage {
-                InsertionPlaceholderView()
-            }
-                .tag(SettingsTab.insertion)
-                .tabItem { Label("Insertion", systemImage: "text.cursor") }
-
-            if container.developerModeEnabled {
-                ScrollableSettingsPage {
-                    DiagnosticsPlaceholderView()
-                }
-                    .tag(SettingsTab.diagnostics)
-                    .tabItem { Label("Diagnostics", systemImage: "waveform.path.ecg") }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .overlay(alignment: .topTrailing) {
+            if showSaveToast {
+                SaveToastView(message: saveToastMessage)
+                    .padding(.top, 16)
+                    .padding(.trailing, 16)
+                    .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .animation(.easeInOut(duration: 0.18), value: showSaveToast)
+        .background(Color(nsColor: .windowBackgroundColor))
+        .tint(Color(red: 0.20, green: 0.74, blue: 0.36))
         .groupBoxStyle(SettingsPanelGroupBoxStyle())
+        .onChange(of: container.settingsPersistenceState) { _, state in
+            switch state {
+            case .saved:
+                saveToastMessage = "Settings saved"
+                showSaveToast = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                    withAnimation {
+                        showSaveToast = false
+                    }
+                }
+            case .failed:
+                saveToastMessage = "Save failed"
+                showSaveToast = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+                    withAnimation {
+                        showSaveToast = false
+                    }
+                }
+            default:
+                break
+            }
+        }
         .onChange(of: container.developerModeEnabled) { _, isEnabled in
             guard !isEnabled else { return }
             if selectedTab == .recognition || selectedTab == .diagnostics {
                 selectedTab = .general
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var settingsDetailView: some View {
+        switch selectedTab {
+        case .general:
+            GeneralSettingsView()
+        case .textExpander:
+            TextExpanderSettingsView()
+        case .spokenSnippets:
+            SpokenSnippetsSettingsView()
+        case .dictation:
+            DictationPlaceholderView()
+        case .recognition:
+            if container.developerModeEnabled {
+                RecognitionPreferenceView()
+            } else {
+                GeneralSettingsView()
+            }
+        case .permissions:
+            PermissionsPlaceholderView()
+        case .insertion:
+            InsertionPlaceholderView()
+        case .diagnostics:
+            if container.developerModeEnabled {
+                DiagnosticsPlaceholderView()
+            } else {
+                GeneralSettingsView()
             }
         }
     }
@@ -84,113 +114,370 @@ private enum SettingsTab: Hashable {
     case diagnostics
 }
 
-private struct ScrollableSettingsPage<Content: View>: View {
-    @ViewBuilder let content: Content
+private extension SettingsTab {
+    static let primaryTabs: [SettingsTab] = [
+        .general,
+        .textExpander,
+        .spokenSnippets,
+        .dictation,
+        .permissions,
+        .insertion,
+    ]
 
-    var body: some View {
-        ScrollView {
-            content
-                .frame(maxWidth: 920, alignment: .topLeading)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.horizontal, 16)
-                .padding(.bottom, 18)
+    static let developerTabs: [SettingsTab] = [
+        .recognition,
+        .diagnostics,
+    ]
+
+    var title: String {
+        switch self {
+        case .general:
+            return "General"
+        case .textExpander:
+            return "Text Expander"
+        case .spokenSnippets:
+            return "Spoken Snippets"
+        case .dictation:
+            return "Dictation"
+        case .recognition:
+            return "Recognition"
+        case .permissions:
+            return "Permissions"
+        case .insertion:
+            return "Insertion"
+        case .diagnostics:
+            return "Diagnostics"
         }
-        .scrollIndicators(.visible)
+    }
+
+    var systemImage: String {
+        switch self {
+        case .general:
+            return "gearshape"
+        case .textExpander:
+            return "text.insert"
+        case .spokenSnippets:
+            return "waveform.and.mic"
+        case .dictation:
+            return "mic"
+        case .recognition:
+            return "cpu"
+        case .permissions:
+            return "hand.raised"
+        case .insertion:
+            return "text.cursor"
+        case .diagnostics:
+            return "waveform.path.ecg"
+        }
+    }
+
+    var tintColor: Color {
+        switch self {
+        case .general:
+            return Color(red: 0.55, green: 0.57, blue: 0.62)
+        case .textExpander:
+            return Color(red: 0.23, green: 0.58, blue: 0.97)
+        case .spokenSnippets:
+            return Color(red: 0.51, green: 0.42, blue: 0.94)
+        case .dictation:
+            return Color(red: 0.95, green: 0.53, blue: 0.18)
+        case .recognition:
+            return Color(red: 0.23, green: 0.75, blue: 0.57)
+        case .permissions:
+            return Color(red: 0.92, green: 0.36, blue: 0.35)
+        case .insertion:
+            return Color(red: 0.35, green: 0.53, blue: 0.95)
+        case .diagnostics:
+            return Color(red: 0.20, green: 0.70, blue: 0.82)
+        }
     }
 }
 
-private struct GeneralSettingsView: View {
-    @EnvironmentObject private var container: AppContainer
+private struct SettingsTabStrip: View {
+    @Binding var selectedTab: SettingsTab
+    let primaryTabs: [SettingsTab]
+    let developerTabs: [SettingsTab]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("General")
-                .font(.title3.bold())
-            Text("Set appearance, startup behavior, and simple/advanced settings visibility.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            GroupBox("Appearance") {
-                VStack(alignment: .leading, spacing: 10) {
-                    Picker(
-                        "Theme",
-                        selection: Binding(
-                            get: { container.appearanceMode },
-                            set: { container.setAppearanceMode($0) }
-                        )
-                    ) {
-                        ForEach(AppearanceMode.allCases, id: \.self) { mode in
-                            Text(appearanceLabel(for: mode)).tag(mode)
-                        }
-                    }
-                    .pickerStyle(.segmented)
-                    .accessibilityLabel("Theme preference")
-
-                    Text("System follows macOS appearance. Light and Dark force app theme.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            GroupBox("Startup") {
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle(
-                        "Launch Flow at login",
-                        isOn: Binding(
-                            get: { container.launchAtLoginEnabled },
-                            set: { container.setLaunchAtLoginEnabled($0) }
-                        )
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(primaryTabs, id: \.self) { tab in
+                    SettingsTabChip(
+                        tab: tab,
+                        isActive: selectedTab == tab,
+                        action: { selectedTab = tab }
                     )
-                    .accessibilityLabel("Launch Flow at login")
-
-                    Text("Launch at login requires a bundled app install. Dev bundle runs may ignore this setting.")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
                 }
-            }
 
-            GroupBox("Experience Level") {
-                VStack(alignment: .leading, spacing: 10) {
-                    Toggle(
-                        "Enable Developer Mode",
-                        isOn: Binding(
-                            get: { container.developerModeEnabled },
-                            set: { container.setDeveloperModeEnabled($0) }
+                if !developerTabs.isEmpty {
+                    Divider()
+                        .frame(height: 22)
+                        .padding(.horizontal, 2)
+
+                    ForEach(developerTabs, id: \.self) { tab in
+                        SettingsTabChip(
+                            tab: tab,
+                            isActive: selectedTab == tab,
+                            action: { selectedTab = tab }
                         )
-                    )
-                    .accessibilityLabel("Enable developer mode")
-
-                    if container.developerModeEnabled {
-                        Text("Developer Mode shows Recognition and Diagnostics tabs plus extra runtime controls.")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("Developer Mode is off. Only everyday dictation and insertion settings are shown.")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
                     }
                 }
             }
-
-            GroupBox("Persistence") {
-                VStack(alignment: .leading, spacing: 8) {
-                    StatusPill(title: settingsStatusTitle, tone: settingsStatusTone)
-                        .accessibilityValue(settingsStatusMessage)
-
-                    Text(settingsStatusMessage)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel("Settings persistence status")
-                }
-            }
-
-            Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
+    }
+}
+
+private struct SettingsTabChip: View {
+    let tab: SettingsTab
+    let isActive: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 7) {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .fill(isActive ? tab.tintColor : Color.primary.opacity(0.20))
+                    .frame(width: 18, height: 18)
+                    .overlay {
+                        Image(systemName: tab.systemImage)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+
+                Text(tab.title)
+                    .font(.system(size: 13, weight: .semibold))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(isActive ? tab.tintColor.opacity(0.15) : Color.primary.opacity(0.06))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(
+                        isActive ? tab.tintColor.opacity(0.35) : Color.primary.opacity(0.10),
+                        lineWidth: 1
+                    )
+            )
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+private struct SaveToastView: View {
+    let message: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.green)
+            Text(message)
+                .font(.caption.weight(.semibold))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial, in: Capsule(style: .continuous))
+        .overlay(
+            Capsule(style: .continuous)
+                .stroke(Color.primary.opacity(0.12), lineWidth: 1)
+        )
+        .shadow(color: Color.black.opacity(0.10), radius: 8, x: 0, y: 3)
+    }
+}
+
+private struct SettingsSectionHeader: View {
+    let icon: String
+    let title: String
+    let tint: Color
+
+    var body: some View {
+        HStack(spacing: 8) {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(tint.opacity(0.92))
+                .frame(width: 18, height: 18)
+                .overlay {
+                    Image(systemName: icon)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+
+            Text(title)
+                .font(.system(size: 16, weight: .semibold))
+        }
+    }
+}
+
+private struct SettingsSecondaryText: View {
+    let text: String
+
+    init(_ text: String) {
+        self.text = text
     }
 
-    private func appearanceLabel(for mode: AppearanceMode) -> String {
+    var body: some View {
+        Text(text)
+            .font(.system(size: 11, weight: .regular))
+            .foregroundStyle(.secondary.opacity(0.9))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private struct SettingsInlineBadge: View {
+    enum Tone {
+        case neutral
+        case success
+        case warning
+    }
+
+    let title: String
+    let tone: Tone
+
+    var body: some View {
+        Text(title)
+            .font(.caption2.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(backgroundColor, in: Capsule(style: .continuous))
+            .foregroundStyle(foregroundColor)
+    }
+
+    private var backgroundColor: Color {
+        switch tone {
+        case .neutral:
+            return Color.primary.opacity(0.10)
+        case .success:
+            return Color.green.opacity(0.16)
+        case .warning:
+            return Color.orange.opacity(0.18)
+        }
+    }
+
+    private var foregroundColor: Color {
+        switch tone {
+        case .neutral:
+            return .secondary
+        case .success:
+            return .green
+        case .warning:
+            return .orange
+        }
+    }
+}
+
+private struct SettingsPersistenceBadge: View {
+    let title: String
+    let tone: StatusPill.Tone
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(dotColor)
+                .frame(width: 7, height: 7)
+                .overlay(
+                    Circle()
+                        .stroke(dotColor.opacity(0.34), lineWidth: 3)
+                        .opacity(tone == .active ? 1 : 0)
+                )
+            Text(title)
+                .font(.caption.weight(.semibold))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(backgroundColor, in: Capsule(style: .continuous))
+        .foregroundStyle(textColor)
+        .animation(.easeInOut(duration: 0.18), value: tone)
+    }
+
+    private var backgroundColor: Color {
+        switch tone {
+        case .neutral:
+            return Color.primary.opacity(0.10)
+        case .active:
+            return Color.orange.opacity(0.18)
+        case .success:
+            return Color.green.opacity(0.17)
+        case .error:
+            return Color.red.opacity(0.17)
+        }
+    }
+
+    private var dotColor: Color {
+        switch tone {
+        case .neutral:
+            return .secondary
+        case .active:
+            return .orange
+        case .success:
+            return .green
+        case .error:
+            return .red
+        }
+    }
+
+    private var textColor: Color {
+        switch tone {
+        case .neutral:
+            return .secondary
+        case .active:
+            return .orange
+        case .success:
+            return .green
+        case .error:
+            return .red
+        }
+    }
+}
+
+private struct SettingsThemeSelector: View {
+    let selectedMode: AppearanceMode
+    let onSelect: (AppearanceMode) -> Void
+
+    private let options: [AppearanceMode] = [.system, .light, .dark]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(options, id: \.self) { mode in
+                Button {
+                    onSelect(mode)
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: iconName(for: mode))
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(label(for: mode))
+                            .font(.system(size: 12, weight: .semibold))
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(buttonFill(for: mode))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .stroke(buttonBorder(for: mode), lineWidth: 1)
+                    )
+                    .foregroundStyle(buttonForeground(for: mode))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .accessibilityLabel("Theme preference")
+    }
+
+    private func iconName(for mode: AppearanceMode) -> String {
+        switch mode {
+        case .system:
+            return "circle.lefthalf.filled"
+        case .light:
+            return "sun.max.fill"
+        case .dark:
+            return "moon.stars.fill"
+        }
+    }
+
+    private func label(for mode: AppearanceMode) -> String {
         switch mode {
         case .system:
             return "System"
@@ -199,6 +486,234 @@ private struct GeneralSettingsView: View {
         case .dark:
             return "Dark"
         }
+    }
+
+    private func buttonFill(for mode: AppearanceMode) -> Color {
+        guard selectedMode == mode else {
+            return Color.primary.opacity(0.06)
+        }
+        switch mode {
+        case .system:
+            return Color.blue.opacity(0.20)
+        case .light:
+            return Color.orange.opacity(0.20)
+        case .dark:
+            return Color.indigo.opacity(0.23)
+        }
+    }
+
+    private func buttonBorder(for mode: AppearanceMode) -> Color {
+        guard selectedMode == mode else {
+            return Color.primary.opacity(0.12)
+        }
+        switch mode {
+        case .system:
+            return Color.blue.opacity(0.42)
+        case .light:
+            return Color.orange.opacity(0.46)
+        case .dark:
+            return Color.indigo.opacity(0.48)
+        }
+    }
+
+    private func buttonForeground(for mode: AppearanceMode) -> Color {
+        guard selectedMode == mode else {
+            return .primary
+        }
+        switch mode {
+        case .system:
+            return .blue
+        case .light:
+            return .orange
+        case .dark:
+            return .indigo
+        }
+    }
+}
+
+private struct ScrollableSettingsPage<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ScrollView {
+            content
+                .frame(maxWidth: 920, alignment: .topLeading)
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.horizontal, 20)
+                .padding(.top, 14)
+                .padding(.bottom, 18)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .scrollIndicators(.visible)
+    }
+}
+
+private struct GeneralSettingsView: View {
+    @EnvironmentObject private var container: AppContainer
+    @State private var showDeveloperModeHelp = false
+    @State private var showAdvancedSettings = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("General")
+                .font(.system(size: 29, weight: .bold, design: .rounded))
+            Text("Set appearance, startup behavior, and simple/advanced settings visibility.")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary.opacity(0.9))
+
+            GroupBox {
+                VStack(alignment: .leading, spacing: 12) {
+                    SettingsThemeSelector(
+                        selectedMode: container.appearanceMode,
+                        onSelect: { container.setAppearanceMode($0) }
+                    )
+
+                    SettingsSecondaryText(
+                        "System follows macOS appearance. Light and Dark force app theme."
+                    )
+                }
+            } label: {
+                SettingsSectionHeader(
+                    icon: "paintpalette.fill",
+                    title: "Appearance",
+                    tint: .pink
+                )
+            }
+
+            GroupBox {
+                VStack(alignment: .leading, spacing: 12) {
+                    Toggle(
+                        "Launch Flow at login",
+                        isOn: Binding(
+                            get: { container.launchAtLoginEnabled },
+                            set: { container.setLaunchAtLoginEnabled($0) }
+                        )
+                    )
+                    .disabled(!launchAtLoginSupported)
+                    .accessibilityLabel("Launch Flow at login")
+                    .help(
+                        launchAtLoginSupported
+                            ? "Flow can launch at login."
+                            : "Install Flow in /Applications to enable launch at login."
+                    )
+
+                    SettingsSecondaryText(
+                        launchAtLoginSupported
+                            ? "Flow will start automatically when you sign in."
+                            : "Install the app in /Applications to enable this setting."
+                    )
+                    .padding(.leading, 24)
+
+                    if !launchAtLoginSupported {
+                        SettingsInlineBadge(
+                            title: "Unavailable in current install location",
+                            tone: .warning
+                        )
+                    }
+                }
+            } label: {
+                SettingsSectionHeader(
+                    icon: "bolt.fill",
+                    title: "Startup",
+                    tint: .orange
+                )
+            }
+
+            GroupBox {
+                VStack(alignment: .leading, spacing: 12) {
+                    DisclosureGroup(isExpanded: $showAdvancedSettings) {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Toggle(
+                                "Enable Developer Mode",
+                                isOn: Binding(
+                                    get: { container.developerModeEnabled },
+                                    set: { container.setDeveloperModeEnabled($0) }
+                                )
+                            )
+                            .accessibilityLabel("Enable developer mode")
+
+                            if container.developerModeEnabled {
+                                SettingsSecondaryText(
+                                    "Developer Mode shows Recognition and Diagnostics tabs plus extra runtime controls."
+                                )
+                            } else {
+                                SettingsSecondaryText(
+                                    "Developer Mode is off. Only everyday dictation and insertion settings are shown."
+                                )
+                            }
+
+                            Button(showDeveloperModeHelp ? "Hide details" : "What does this unlock?") {
+                                showDeveloperModeHelp.toggle()
+                            }
+                            .buttonStyle(.link)
+                            .font(.caption)
+
+                            if showDeveloperModeHelp {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    SettingsSecondaryText("1. Recognition tab: language and runtime controls")
+                                    SettingsSecondaryText("2. Diagnostics tab: local logs, privacy checks, and exports")
+                                    SettingsSecondaryText("3. Additional runtime details in feature tabs")
+                                }
+                                .padding(.leading, 10)
+                                .overlay(alignment: .leading) {
+                                    Rectangle()
+                                        .fill(Color.primary.opacity(0.12))
+                                        .frame(width: 2)
+                                }
+                            }
+                        }
+                        .padding(.top, 8)
+                    } label: {
+                        HStack(spacing: 8) {
+                            Text("Advanced Controls")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                            SettingsInlineBadge(
+                                title: container.developerModeEnabled ? "Enabled" : "Optional",
+                                tone: container.developerModeEnabled ? .success : .neutral
+                            )
+                        }
+                    }
+                    .disclosureGroupStyle(.automatic)
+                }
+            } label: {
+                SettingsSectionHeader(
+                    icon: "wrench.and.screwdriver.fill",
+                    title: "Experience Level",
+                    tint: .blue
+                )
+            }
+
+            GroupBox {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 8) {
+                        SettingsPersistenceBadge(
+                            title: settingsStatusTitle,
+                            tone: settingsStatusTone
+                        )
+                        .accessibilityValue(settingsStatusMessage)
+
+                        if container.settingsPersistenceState == .saving {
+                            ProgressView()
+                                .controlSize(.small)
+                        }
+                    }
+
+                    SettingsSecondaryText(settingsStatusMessage)
+                        .accessibilityLabel("Settings persistence status")
+                }
+            } label: {
+                SettingsSectionHeader(
+                    icon: "checkmark.seal.fill",
+                    title: "Persistence",
+                    tint: .green
+                )
+            }
+
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, 6)
     }
 
     private var settingsStatusTitle: String {
@@ -217,7 +732,7 @@ private struct GeneralSettingsView: View {
     private var settingsStatusTone: StatusPill.Tone {
         switch container.settingsPersistenceState {
         case .idle:
-            return .neutral
+            return .success
         case .saving:
             return .active
         case .saved:
@@ -233,7 +748,7 @@ private struct GeneralSettingsView: View {
         }
         switch container.settingsPersistenceState {
         case .idle:
-            return "Settings will persist automatically."
+            return "All changes are saved."
         case .saving:
             return "Saving settings to local storage."
         case .saved:
@@ -241,6 +756,10 @@ private struct GeneralSettingsView: View {
         case .failed:
             return "Unable to save settings. Try again."
         }
+    }
+
+    private var launchAtLoginSupported: Bool {
+        Bundle.main.bundlePath.contains("/Applications/")
     }
 }
 
