@@ -1,6 +1,6 @@
-# Flow
+# MacFlow
 
-Flow is a macOS-native voice-to-text app built with Swift + SwiftUI using Apple Speech (`SFSpeechRecognizer` + `AVAudioEngine`).
+MacFlow is a macOS-native voice-to-text app built with Swift + SwiftUI using Apple Speech (`SFSpeechRecognizer` + `AVAudioEngine`).
 
 ## Features (Simple)
 
@@ -39,8 +39,8 @@ Flow is a macOS-native voice-to-text app built with Swift + SwiftUI using Apple 
 
 1. Clone and enter the repo:
    ```bash
-   git clone <your-repo-url>
-   cd flow
+   git clone git@github.com:HiteshGorana/MacFlow.git
+   cd MacFlow
    ```
 2. Build and launch the app bundle:
    ```bash
