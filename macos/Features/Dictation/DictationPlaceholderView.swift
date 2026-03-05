@@ -5,6 +5,7 @@ import SwiftUI
 
 public struct DictationPlaceholderView: View {
     @EnvironmentObject private var container: AppContainer
+    @State private var triggerControlMode: TriggerControlMode = .holdToTalk
 
     public init() {}
 
@@ -51,21 +52,45 @@ public struct DictationPlaceholderView: View {
                             .keyboardShortcut(.space, modifiers: [.command, .shift])
                             .accessibilityLabel("Keyboard hands-free trigger")
                         } else {
-                            HoldToTalkButton(
-                                isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
-                                isActive: container.isHoldToTalkActive,
-                                onPress: { container.beginHoldToTalk(triggerSource: .ui) },
-                                onRelease: { container.endHoldToTalk(reason: .userRelease) }
-                            )
-                            .frame(maxWidth: 220)
+                            VStack(alignment: .leading, spacing: 8) {
+                                Picker("Trigger Mode", selection: $triggerControlMode) {
+                                    ForEach(TriggerControlMode.allCases, id: \.self) { mode in
+                                        Text(mode.label).tag(mode)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .frame(maxWidth: 340)
+                                .accessibilityLabel("Trigger mode selector")
 
-                            Button(container.isHoldToTalkActive ? "Release Trigger" : "Press Trigger") {
+                                if triggerControlMode == .holdToTalk {
+                                    HoldToTalkButton(
+                                        isEnabled: container.holdToTalkEnabled && container.missingPermissions.isEmpty,
+                                        isActive: container.isHoldToTalkActive,
+                                        onPress: { container.beginHoldToTalk(triggerSource: .ui) },
+                                        onRelease: { container.endHoldToTalk(reason: .userRelease) }
+                                    )
+                                    .frame(maxWidth: 220)
+                                } else {
+                                    Button(container.isHoldToTalkActive ? "Stop Trigger" : "Start Trigger") {
+                                        if container.isHoldToTalkActive {
+                                            container.endHoldToTalk(reason: .userRelease)
+                                        } else {
+                                            container.beginHoldToTalk(triggerSource: .hotkey)
+                                        }
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .accessibilityLabel("Toggle dictation trigger once")
+                                }
+                            }
+
+                            Button("Keyboard Trigger") {
                                 if container.isHoldToTalkActive {
                                     container.endHoldToTalk(reason: .userRelease)
                                 } else {
                                     container.beginHoldToTalk(triggerSource: .hotkey)
                                 }
                             }
+                            .buttonStyle(.bordered)
                             .keyboardShortcut(.space, modifiers: [.command, .shift])
                             .accessibilityLabel("Keyboard hold-to-talk trigger")
                         }
@@ -663,5 +688,19 @@ public struct DictationPlaceholderView: View {
             attributed[attributedRange].underlineStyle = .single
         }
         return attributed
+    }
+}
+
+private enum TriggerControlMode: CaseIterable {
+    case holdToTalk
+    case pressTrigger
+
+    var label: String {
+        switch self {
+        case .holdToTalk:
+            return "Hold to Talk"
+        case .pressTrigger:
+            return "Press Trigger"
+        }
     }
 }

@@ -115,7 +115,7 @@ struct FlowApp: App {
     private var preferredColorScheme: ColorScheme? {
         switch container.appearanceMode {
         case .system:
-            return nil
+            return .dark
         case .light:
             return .light
         case .dark:

@@ -88,7 +88,8 @@ public struct InsertionPlaceholderView: View {
                         Button("Insert Last Transcript") {
                             _ = container.retryAccessibilityInsertion()
                         }
-                        .disabled(container.lastTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(!hasLastTranscript)
+                        .help(insertLastTranscriptHint)
                         .accessibilityLabel("Insert last transcript via accessibility")
 
                         if container.currentErrorEvent?.recoverable == true {
@@ -99,32 +100,53 @@ public struct InsertionPlaceholderView: View {
                         }
                     }
 
+                    if !hasLastTranscript {
+                        Text(insertLastTranscriptHint)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+
                     HStack(spacing: 10) {
                         Button("Undo Last Insert") {
                             _ = container.performPostInsertUndo()
                         }
                         .keyboardShortcut("z", modifiers: [.command])
-                        .disabled(container.postInsertUndoState != .available)
+                        .disabled(!isUndoAvailable)
+                        .help(undoHint)
                         .accessibilityLabel("Undo last insertion")
 
                         Button("Refresh Undo Window") {
                             container.refreshPostInsertUndoState()
                         }
-                        .accessibilityLabel("Refresh post insert undo window")
+                            .accessibilityLabel("Refresh post insert undo window")
+                    }
+
+                    if !isUndoAvailable {
+                        Text(undoHint)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
 
                     HStack(spacing: 10) {
                         Button("Fallback Insert") {
                             _ = container.performFallbackInsert()
                         }
-                        .disabled(container.fallbackBufferText?.isEmpty ?? true)
+                        .disabled(!hasFallbackBufferText)
+                        .help(fallbackHint)
                         .accessibilityLabel("Run fallback insert")
 
                         Button("Fallback Copy") {
                             _ = container.performFallbackCopy()
                         }
-                        .disabled(container.fallbackBufferText?.isEmpty ?? true)
+                        .disabled(!hasFallbackBufferText)
+                        .help(fallbackHint)
                         .accessibilityLabel("Copy transcript using fallback")
+                    }
+
+                    if !hasFallbackBufferText {
+                        Text(fallbackHint)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -356,6 +378,47 @@ public struct InsertionPlaceholderView: View {
         case .failed:
             return "Unable to undo the most recent insertion."
         }
+    }
+
+    private var hasLastTranscript: Bool {
+        !container.lastTranscript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var hasFallbackBufferText: Bool {
+        !(container.fallbackBufferText?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    private var isUndoAvailable: Bool {
+        container.postInsertUndoState == .available
+    }
+
+    private var insertLastTranscriptHint: String {
+        hasLastTranscript
+            ? "Re-inserts the latest final transcript."
+            : "Requires a captured final transcript from an active session."
+    }
+
+    private var undoHint: String {
+        switch container.postInsertUndoState {
+        case .available:
+            return "Undo is ready for the most recent insertion."
+        case .expired:
+            return "Undo expired. Start a new insertion to reopen the undo window."
+        case .inProgress:
+            return "Undo is currently running."
+        case .failed:
+            return "Undo failed. Retry after the next insertion."
+        case .success:
+            return "Last insertion already undone."
+        case .idle:
+            return "Requires a recent insertion with an active undo window."
+        }
+    }
+
+    private var fallbackHint: String {
+        hasFallbackBufferText
+            ? "Uses the buffered transcript when direct insertion fails."
+            : "Requires fallback text from a recent insertion failure."
     }
 
     private func refreshUndoStateWhileAvailable() async {

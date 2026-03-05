@@ -16,23 +16,38 @@ public struct PermissionsPlaceholderView: View {
                 .foregroundStyle(.secondary)
 
             GroupBox("Onboarding Status") {
-                VStack(alignment: .leading, spacing: 10) {
-                    StatusPill(title: onboardingTitle, tone: onboardingTone)
-                        .accessibilityValue(onboardingDescription)
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 8) {
+                        Image(systemName: onboardingIcon)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(onboardingAccentColor)
+
+                        StatusPill(title: onboardingTitle, tone: onboardingTone)
+                            .accessibilityValue(onboardingDescription)
+                    }
 
                     Text(onboardingDescription)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(onboardingAccentColor)
+
+                    if case .recoveryRequired(let kind) = container.permissionOnboardingState {
+                        Text("Flow cannot continue until \(kind.displayName) is granted in System Settings.")
+                            .font(.caption2)
+                            .foregroundStyle(.red)
+                    }
 
                     HStack(spacing: 10) {
                         Button("Request Missing") {
                             container.requestMissingPermissions()
                         }
+                        .buttonStyle(.borderedProminent)
+                        .tint(onboardingActionColor)
                         .accessibilityLabel("Request all missing permissions")
 
                         Button("Refresh") {
                             container.refreshPermissionState()
                         }
+                        .buttonStyle(.bordered)
                         .accessibilityLabel("Refresh permission status")
                         .keyboardShortcut("r", modifiers: [.command])
                     }
@@ -111,6 +126,37 @@ public struct PermissionsPlaceholderView: View {
         case .recoveryRequired(let kind):
             return
                 "\(kind.displayName) permission needs recovery. Open System Settings and grant access."
+        }
+    }
+
+    private var onboardingActionColor: Color {
+        switch container.permissionOnboardingState {
+        case .recoveryRequired:
+            return .orange
+        default:
+            return Color(red: 0.20, green: 0.74, blue: 0.36)
+        }
+    }
+
+    private var onboardingAccentColor: Color {
+        switch container.permissionOnboardingState {
+        case .onboarding:
+            return .secondary
+        case .ready:
+            return .green
+        case .recoveryRequired:
+            return .red
+        }
+    }
+
+    private var onboardingIcon: String {
+        switch container.permissionOnboardingState {
+        case .onboarding:
+            return "exclamationmark.circle"
+        case .ready:
+            return "checkmark.circle.fill"
+        case .recoveryRequired:
+            return "xmark.octagon.fill"
         }
     }
 }
@@ -200,12 +246,17 @@ private struct PermissionRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            Image(systemName: statusIcon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(statusColor)
+                .frame(width: 16)
+
             VStack(alignment: .leading, spacing: 2) {
                 Text(kind.displayName)
                     .font(.headline)
-                Text(statusTitle)
+                Text(statusDescription)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(statusColor)
             }
 
             Spacer()
@@ -218,18 +269,21 @@ private struct PermissionRow: View {
                 Button("Allow") {
                     requestAction()
                 }
+                .buttonStyle(.borderedProminent)
                 .accessibilityLabel("Allow \(kind.displayName) permission")
             case .denied, .restricted:
                 Button("Open Settings") {
                     openSettingsAction()
                 }
+                .buttonStyle(.borderedProminent)
+                .tint(statusColor)
                 .accessibilityLabel("Open System Settings for \(kind.displayName)")
             }
         }
         .padding(.vertical, 4)
     }
 
-    private var statusTitle: String {
+    private var statusDescription: String {
         switch status {
         case .notDetermined:
             return "Not requested yet"
@@ -239,6 +293,32 @@ private struct PermissionRow: View {
             return "Denied"
         case .restricted:
             return "Restricted by system policy"
+        }
+    }
+
+    private var statusColor: Color {
+        switch status {
+        case .notDetermined:
+            return .secondary
+        case .authorized:
+            return .green
+        case .denied:
+            return .red
+        case .restricted:
+            return .orange
+        }
+    }
+
+    private var statusIcon: String {
+        switch status {
+        case .notDetermined:
+            return "clock.badge.exclamationmark"
+        case .authorized:
+            return "checkmark.circle.fill"
+        case .denied:
+            return "xmark.circle.fill"
+        case .restricted:
+            return "exclamationmark.triangle.fill"
         }
     }
 }

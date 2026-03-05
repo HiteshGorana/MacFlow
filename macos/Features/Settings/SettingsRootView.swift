@@ -16,7 +16,8 @@ public struct SettingsRootView: View {
             SettingsTabStrip(
                 selectedTab: $selectedTab,
                 primaryTabs: SettingsTab.primaryTabs,
-                developerTabs: container.developerModeEnabled ? SettingsTab.developerTabs : []
+                developerTabs: container.developerModeEnabled ? SettingsTab.developerTabs : [],
+                tabIssues: tabIssues
             )
             .padding(.horizontal, 14)
             .padding(.top, 12)
@@ -101,6 +102,42 @@ public struct SettingsRootView: View {
             }
         }
     }
+
+    private var tabIssues: [SettingsTab: SettingsTabIssue] {
+        var issues: [SettingsTab: SettingsTabIssue] = [:]
+
+        switch container.permissionOnboardingState {
+        case .recoveryRequired(let kind):
+            issues[.permissions] = SettingsTabIssue(
+                tone: .critical,
+                message: "\(kind.displayName) permission needs recovery."
+            )
+        case .onboarding where !container.missingPermissions.isEmpty:
+            issues[.permissions] = SettingsTabIssue(
+                tone: .warning,
+                message: "Required permissions are pending."
+            )
+        default:
+            break
+        }
+
+        switch container.textExpanderRuntimeState {
+        case .permissionRequired:
+            issues[.textExpander] = SettingsTabIssue(
+                tone: .warning,
+                message: "Input Monitoring permission required."
+            )
+        case .failed:
+            issues[.textExpander] = SettingsTabIssue(
+                tone: .critical,
+                message: "Text Expander runtime failed."
+            )
+        default:
+            break
+        }
+
+        return issues
+    }
 }
 
 private enum SettingsTab: Hashable {
@@ -112,6 +149,25 @@ private enum SettingsTab: Hashable {
     case permissions
     case insertion
     case diagnostics
+}
+
+private struct SettingsTabIssue {
+    enum Tone {
+        case warning
+        case critical
+    }
+
+    let tone: Tone
+    let message: String
+
+    var color: Color {
+        switch tone {
+        case .warning:
+            return .orange
+        case .critical:
+            return .red
+        }
+    }
 }
 
 private extension SettingsTab {
@@ -197,57 +253,84 @@ private struct SettingsTabStrip: View {
     @Binding var selectedTab: SettingsTab
     let primaryTabs: [SettingsTab]
     let developerTabs: [SettingsTab]
+    let tabIssues: [SettingsTab: SettingsTabIssue]
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(primaryTabs, id: \.self) { tab in
-                    SettingsTabChip(
-                        tab: tab,
-                        isActive: selectedTab == tab,
-                        action: { selectedTab = tab }
-                    )
-                }
+        GeometryReader { proxy in
+            let isCompact = proxy.size.width < 840
 
-                if !developerTabs.isEmpty {
-                    Divider()
-                        .frame(height: 22)
-                        .padding(.horizontal, 2)
-
-                    ForEach(developerTabs, id: \.self) { tab in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(primaryTabs, id: \.self) { tab in
                         SettingsTabChip(
                             tab: tab,
                             isActive: selectedTab == tab,
+                            tabIssue: tabIssues[tab],
+                            isCompact: isCompact,
                             action: { selectedTab = tab }
                         )
+                    }
+
+                    if !developerTabs.isEmpty {
+                        Divider()
+                            .frame(height: 22)
+                            .padding(.horizontal, 2)
+
+                        ForEach(developerTabs, id: \.self) { tab in
+                            SettingsTabChip(
+                                tab: tab,
+                                isActive: selectedTab == tab,
+                                tabIssue: tabIssues[tab],
+                                isCompact: isCompact,
+                                action: { selectedTab = tab }
+                            )
+                        }
                     }
                 }
             }
         }
+        .frame(height: 37)
     }
 }
 
 private struct SettingsTabChip: View {
     let tab: SettingsTab
     let isActive: Bool
+    let tabIssue: SettingsTabIssue?
+    let isCompact: Bool
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(isActive ? tab.tintColor : Color.primary.opacity(0.20))
-                    .frame(width: 18, height: 18)
-                    .overlay {
-                        Image(systemName: tab.systemImage)
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white)
-                    }
+            HStack(spacing: 8) {
+                ZStack(alignment: .topTrailing) {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(isActive ? tab.tintColor : Color.primary.opacity(0.20))
+                        .frame(width: 18, height: 18)
+                        .overlay {
+                            Image(systemName: tab.systemImage)
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white)
+                        }
 
-                Text(tab.title)
-                    .font(.system(size: 13, weight: .semibold))
+                    if let tabIssue {
+                        Circle()
+                            .fill(tabIssue.color)
+                            .frame(width: 7, height: 7)
+                            .overlay(
+                                Circle()
+                                    .stroke(.white, lineWidth: 1)
+                            )
+                            .offset(x: 4, y: -4)
+                    }
+                }
+
+                if !isCompact {
+                    Text(tab.title)
+                        .font(.system(size: 13, weight: .semibold))
+                }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, isCompact ? 9 : 12)
             .padding(.vertical, 7)
             .background(
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -262,6 +345,12 @@ private struct SettingsTabChip: View {
             )
         }
         .buttonStyle(.plain)
+        .help(tabIssue?.message ?? tab.title)
+        .accessibilityLabel(
+            tabIssue == nil
+                ? tab.title
+                : "\(tab.title). \(tabIssue?.message ?? "")"
+        )
     }
 }
 
@@ -434,7 +523,7 @@ private struct SettingsThemeSelector: View {
     let selectedMode: AppearanceMode
     let onSelect: (AppearanceMode) -> Void
 
-    private let options: [AppearanceMode] = [.system, .light, .dark]
+    private let options: [AppearanceMode] = [.light, .dark]
 
     var body: some View {
         HStack(spacing: 8) {
@@ -466,6 +555,11 @@ private struct SettingsThemeSelector: View {
         .accessibilityLabel("Theme preference")
     }
 
+    private var effectiveSelectedMode: AppearanceMode {
+        // Legacy "system" mode maps to dark now that only Light/Dark are supported.
+        selectedMode == .system ? .dark : selectedMode
+    }
+
     private func iconName(for mode: AppearanceMode) -> String {
         switch mode {
         case .system:
@@ -489,43 +583,43 @@ private struct SettingsThemeSelector: View {
     }
 
     private func buttonFill(for mode: AppearanceMode) -> Color {
-        guard selectedMode == mode else {
+        guard effectiveSelectedMode == mode else {
             return Color.primary.opacity(0.06)
         }
         switch mode {
-        case .system:
-            return Color.blue.opacity(0.20)
         case .light:
             return Color.orange.opacity(0.20)
         case .dark:
+            return Color.indigo.opacity(0.23)
+        case .system:
             return Color.indigo.opacity(0.23)
         }
     }
 
     private func buttonBorder(for mode: AppearanceMode) -> Color {
-        guard selectedMode == mode else {
+        guard effectiveSelectedMode == mode else {
             return Color.primary.opacity(0.12)
         }
         switch mode {
-        case .system:
-            return Color.blue.opacity(0.42)
         case .light:
             return Color.orange.opacity(0.46)
         case .dark:
+            return Color.indigo.opacity(0.48)
+        case .system:
             return Color.indigo.opacity(0.48)
         }
     }
 
     private func buttonForeground(for mode: AppearanceMode) -> Color {
-        guard selectedMode == mode else {
+        guard effectiveSelectedMode == mode else {
             return .primary
         }
         switch mode {
-        case .system:
-            return .blue
         case .light:
             return .orange
         case .dark:
+            return .indigo
+        case .system:
             return .indigo
         }
     }
@@ -569,7 +663,7 @@ private struct GeneralSettingsView: View {
                     )
 
                     SettingsSecondaryText(
-                        "System follows macOS appearance. Light and Dark force app theme."
+                        "Choose Light or Dark theme. Dark is the default for Flow."
                     )
                 }
             } label: {

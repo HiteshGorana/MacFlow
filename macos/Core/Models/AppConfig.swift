@@ -23,7 +23,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public var didCompletePermissionOnboarding: Bool
 
     public init(
-        appearanceMode: AppearanceMode = .system,
+        appearanceMode: AppearanceMode = .dark,
         launchAtLoginEnabled: Bool = false,
         developerModeEnabled: Bool = false,
         languageCode: String = "en-US",
@@ -92,7 +92,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
 
-        self.appearanceMode = try container.decodeIfPresent(AppearanceMode.self, forKey: .appearanceMode) ?? .system
+        self.appearanceMode = try container.decodeIfPresent(AppearanceMode.self, forKey: .appearanceMode) ?? .dark
         self.launchAtLoginEnabled = try container.decodeIfPresent(Bool.self, forKey: .launchAtLoginEnabled) ?? false
         self.developerModeEnabled = try container.decodeIfPresent(Bool.self, forKey: .developerModeEnabled) ?? false
         self.languageCode = try container.decodeIfPresent(String.self, forKey: .languageCode) ?? "en-US"

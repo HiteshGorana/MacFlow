@@ -248,7 +248,7 @@ public final class AppContainer: ObservableObject {
         self.spokenSnippetExpansionEngine = spokenSnippetExpansionEngine
         self.autoFallbackOnInsertionFailure = autoFallbackOnInsertionFailure
         self.timestampProvider = timestampProvider
-        self.appearanceMode = configStore.config.appearanceMode
+        self.appearanceMode = Self.normalizedAppearanceMode(configStore.config.appearanceMode)
         self.launchAtLoginEnabled = configStore.config.launchAtLoginEnabled
         self.developerModeEnabled = configStore.config.developerModeEnabled
         self.languageCode = configStore.config.languageCode
@@ -268,6 +268,13 @@ public final class AppContainer: ObservableObject {
         self.spokenSnippets = spokenSnippetStore.snippets.sorted(by: Self.spokenSnippetSortOrder)
         self.accessibilityInsertionEnabled = configStore.config.accessibilityInsertionEnabled
         self.fallbackInsertionEnabled = configStore.config.fallbackInsertionEnabled
+
+        if configStore.config.appearanceMode == .system {
+            var migratedConfig = configStore.config
+            migratedConfig.appearanceMode = .dark
+            configStore.config = migratedConfig
+            try? configStore.save()
+        }
 
         if let confidenceStreaming = speechService as? ConfidenceMetadataStreamingService {
             confidenceStreaming.transcriptConfidenceHandler = { [weak self] text, stability, spans in
@@ -1599,19 +1606,20 @@ public final class AppContainer: ObservableObject {
     }
 
     public func setAppearanceMode(_ mode: AppearanceMode) {
-        guard appearanceMode != mode else { return }
-        appearanceMode = mode
+        let normalizedMode = Self.normalizedAppearanceMode(mode)
+        guard appearanceMode != normalizedMode else { return }
+        appearanceMode = normalizedMode
 
         var config = configStore.config
-        config.appearanceMode = mode
+        config.appearanceMode = normalizedMode
         configStore.config = config
 
         persistSettingsUpdate(
-            patch: ConfigPatch(appearanceMode: mode),
+            patch: ConfigPatch(appearanceMode: normalizedMode),
             savingMessage: "Saving appearance preference...",
             successMessage: "Appearance preference saved.",
             failureMessage: "Unable to save appearance preference.",
-            diagnosticsKey: "config.update.appearanceMode:\(mode.rawValue)"
+            diagnosticsKey: "config.update.appearanceMode:\(normalizedMode.rawValue)"
         )
     }
 
@@ -2709,6 +2717,10 @@ public final class AppContainer: ObservableObject {
     private func clearTextExpanderTrackingState(keepingCapacity: Bool) {
         textExpanderInputBuffer.removeAll(keepingCapacity: keepingCapacity)
         textExpanderBufferedBoundaryContext = nil
+    }
+
+    private static func normalizedAppearanceMode(_ mode: AppearanceMode) -> AppearanceMode {
+        mode == .system ? .dark : mode
     }
 
     private static func snippetSortOrder(lhs: TextExpanderSnippet, rhs: TextExpanderSnippet) -> Bool {

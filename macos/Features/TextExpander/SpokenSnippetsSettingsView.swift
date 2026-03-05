@@ -39,6 +39,12 @@ public struct SpokenSnippetsSettingsView: View {
                         SpokenSnippetMetricCard(title: "Active", value: "\(enabledSnippetCount)")
                         SpokenSnippetMetricCard(title: "Expansions", value: "\(container.spokenSnippetExpansionCount)")
                     }
+
+                    if container.spokenSnippetExpansionCount == 0 {
+                        Text("No expansions used yet. Dictate a trigger phrase to start tracking usage.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
 
@@ -64,9 +70,10 @@ public struct SpokenSnippetsSettingsView: View {
                         .accessibilityLabel("Create new spoken snippet")
                     }
 
-                    Text(filteredSummary)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    SpokenSnippetResultCountBadge(
+                        text: filteredSummary,
+                        isFiltered: isFilteringActive
+                    )
 
                     if container.spokenSnippets.isEmpty {
                         SpokenSnippetEmptyStateView(
@@ -234,10 +241,15 @@ public struct SpokenSnippetsSettingsView: View {
     }
 
     private var filteredSummary: String {
-        if filteredSnippets.count == container.spokenSnippets.count {
-            return "Showing all \(filteredSnippets.count) spoken snippets"
+        var summary = "Showing \(filteredSnippets.count) of \(container.spokenSnippets.count) spoken snippets"
+        if isFilteringActive {
+            summary += " (filtered)"
         }
-        return "Showing \(filteredSnippets.count) of \(container.spokenSnippets.count) spoken snippets"
+        return summary
+    }
+
+    private var isFilteringActive: Bool {
+        showEnabledOnly || !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var snippetListViewportHeight: CGFloat {
@@ -316,6 +328,24 @@ public struct SpokenSnippetsSettingsView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                .fill(Color.purple.opacity(0.30))
+                .frame(width: 3)
+                .padding(.vertical, 10)
+        }
+        .contextMenu {
+            Button("Edit") {
+                editorContext = .edit(snippet)
+            }
+            Button(snippet.isEnabled ? "Disable" : "Enable") {
+                _ = container.setSpokenSnippetEnabled(id: snippet.id, isEnabled: !snippet.isEnabled)
+            }
+            Divider()
+            Button("Delete", role: .destructive) {
+                _ = container.deleteSpokenSnippet(id: snippet.id)
+            }
+        }
     }
 
     private func formattedTimestamp(_ timestampMs: Int64) -> String {
@@ -443,6 +473,28 @@ private struct SpokenSnippetTag: View {
         case .active:
             return .blue
         }
+    }
+}
+
+private struct SpokenSnippetResultCountBadge: View {
+    let text: String
+    let isFiltered: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(isFiltered ? Color.orange : Color.secondary.opacity(0.6))
+                .frame(width: 6, height: 6)
+            Text(text)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(isFiltered ? .orange : .secondary)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            Capsule(style: .continuous)
+                .fill((isFiltered ? Color.orange : Color.primary).opacity(0.12))
+        )
     }
 }
 

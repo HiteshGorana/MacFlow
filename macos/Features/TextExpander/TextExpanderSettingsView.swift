@@ -16,6 +16,37 @@ public struct TextExpanderSettingsView: View {
 
             GroupBox("Runtime") {
                 VStack(alignment: .leading, spacing: 10) {
+                    if container.textExpanderRuntimeState == .permissionRequired {
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .foregroundStyle(.orange)
+                                .font(.caption.weight(.semibold))
+
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("Input Monitoring required")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.orange)
+                                Text("Grant Input Monitoring before enabling Text Expander monitoring.")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(Color.orange.opacity(0.12))
+                        )
+
+                        Button("Open Input Monitoring Settings") {
+                            container.openPermissionSettings(for: .inputMonitoring)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(.orange)
+                        .font(.caption)
+                        .accessibilityLabel("Open Input Monitoring settings")
+                    }
+
                     Toggle(
                         "Enable Text Expander",
                         isOn: Binding(
@@ -28,14 +59,6 @@ public struct TextExpanderSettingsView: View {
                     HStack(spacing: 8) {
                         StatusPill(title: runtimeTitle, tone: runtimeTone)
                             .accessibilityValue(runtimeMessage)
-
-                        if container.textExpanderRuntimeState == .permissionRequired {
-                            Button("Open Input Monitoring Settings") {
-                                container.openPermissionSettings(for: .inputMonitoring)
-                            }
-                            .font(.caption)
-                            .accessibilityLabel("Open Input Monitoring settings")
-                        }
                     }
 
                     Text(runtimeMessage)
@@ -73,9 +96,10 @@ public struct TextExpanderSettingsView: View {
                         .accessibilityLabel("Create new snippet")
                     }
 
-                    Text(filteredSummary)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                    SnippetResultCountBadge(
+                        text: filteredSummary,
+                        isFiltered: isFilteringActive
+                    )
 
                     if container.textExpanderSnippets.isEmpty {
                         SnippetEmptyStateView(
@@ -196,10 +220,15 @@ public struct TextExpanderSettingsView: View {
     }
 
     private var filteredSummary: String {
-        if filteredSnippets.count == container.textExpanderSnippets.count {
-            return "Showing all \(filteredSnippets.count) snippets"
+        var summary = "Showing \(filteredSnippets.count) of \(container.textExpanderSnippets.count) snippets"
+        if isFilteringActive {
+            summary += " (filtered)"
         }
-        return "Showing \(filteredSnippets.count) of \(container.textExpanderSnippets.count) snippets"
+        return summary
+    }
+
+    private var isFilteringActive: Bool {
+        showEnabledOnly || !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     private var snippetListViewportHeight: CGFloat {
@@ -298,6 +327,24 @@ public struct TextExpanderSettingsView: View {
             RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .stroke(Color.primary.opacity(0.08), lineWidth: 1)
         )
+        .overlay(alignment: .leading) {
+            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                .fill(Color.blue.opacity(0.28))
+                .frame(width: 3)
+                .padding(.vertical, 10)
+        }
+        .contextMenu {
+            Button("Edit") {
+                editorContext = .edit(snippet)
+            }
+            Button(snippet.isEnabled ? "Disable" : "Enable") {
+                _ = container.setTextExpanderSnippetEnabled(id: snippet.id, isEnabled: !snippet.isEnabled)
+            }
+            Divider()
+            Button("Delete", role: .destructive) {
+                _ = container.deleteTextExpanderSnippet(id: snippet.id)
+            }
+        }
     }
 
     private func formattedTimestamp(_ timestampMs: Int64) -> String {
@@ -439,6 +486,28 @@ private struct SnippetTag: View {
         case .active:
             return .blue
         }
+    }
+}
+
+private struct SnippetResultCountBadge: View {
+    let text: String
+    let isFiltered: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(isFiltered ? Color.orange : Color.secondary.opacity(0.6))
+                .frame(width: 6, height: 6)
+            Text(text)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(isFiltered ? .orange : .secondary)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .background(
+            Capsule(style: .continuous)
+                .fill((isFiltered ? Color.orange : Color.primary).opacity(0.12))
+        )
     }
 }
 
