@@ -24,6 +24,12 @@ public struct SettingsRootView: View {
                 .tabItem { Label("Text Expander", systemImage: "text.insert") }
 
             ScrollableSettingsPage {
+                SpokenSnippetsSettingsView()
+            }
+                .tag(SettingsTab.spokenSnippets)
+                .tabItem { Label("Spoken Snippets", systemImage: "waveform.and.mic") }
+
+            ScrollableSettingsPage {
                 DictationPlaceholderView()
             }
                 .tag(SettingsTab.dictation)
@@ -70,6 +76,7 @@ public struct SettingsRootView: View {
 private enum SettingsTab: Hashable {
     case general
     case textExpander
+    case spokenSnippets
     case dictation
     case recognition
     case permissions
