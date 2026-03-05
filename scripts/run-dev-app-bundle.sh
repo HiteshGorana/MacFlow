@@ -5,7 +5,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIGURATION="debug"
 OPEN_AFTER_BUILD=1
 BUNDLE_ID="${FLOW_BUNDLE_ID:-com.flowapp.dev}"
-APP_NAME="Flow"
+APP_NAME="MacFlow"
 APP_DIR="$ROOT_DIR/.build/${APP_NAME}.app"
 CONTENTS_DIR="$APP_DIR/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -84,9 +84,9 @@ cat >"$CONTENTS_DIR/Info.plist" <<EOF
     <key>LSUIElement</key>
     <true/>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Flow needs microphone access to capture your voice for dictation.</string>
+    <string>MacFlow needs microphone access to capture your voice for dictation.</string>
     <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Flow needs speech recognition access to convert voice to text.</string>
+    <string>MacFlow needs speech recognition access to convert voice to text.</string>
 </dict>
 </plist>
 EOF

@@ -3,19 +3,24 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CONFIGURATION="release"
-APP_NAME="Flow"
+APP_NAME="MacFlow"
 APP_BUNDLE_PATH="$ROOT_DIR/.build/${APP_NAME}.app"
 DIST_DIR="$ROOT_DIR/dist"
-VOLUME_NAME="Flow Installer"
-TEMP_DMG_PATH="$ROOT_DIR/.build/${APP_NAME}-Installer.temp.dmg"
+DMG_NAME="MacFlow"
+VOLUME_NAME="${DMG_NAME} Installer"
+TEMP_DMG_PATH="$ROOT_DIR/.build/${DMG_NAME}-Installer.temp.dmg"
+STYLE_DMG=1
 
 for arg in "$@"; do
     case "$arg" in
         debug|release)
             CONFIGURATION="$arg"
             ;;
+        --no-style)
+            STYLE_DMG=0
+            ;;
         *)
-            echo "Usage: $0 [debug|release]"
+            echo "Usage: $0 [debug|release] [--no-style]"
             exit 1
             ;;
     esac
@@ -30,7 +35,7 @@ if [[ ! -d "$APP_BUNDLE_PATH" ]]; then
 fi
 
 STAGING_DIR="$(mktemp -d "$ROOT_DIR/.build/installer-staging.XXXXXX")"
-DMG_PATH="$DIST_DIR/${APP_NAME}-Installer-${CONFIGURATION}.dmg"
+DMG_PATH="$DIST_DIR/${DMG_NAME}-Installer-${CONFIGURATION}.dmg"
 DEVICE=""
 
 cleanup() {
@@ -60,7 +65,8 @@ if [[ -z "$DEVICE" ]]; then
     exit 1
 fi
 
-osascript <<EOF >/dev/null
+if [[ "$STYLE_DMG" -eq 1 && "${CI:-}" != "true" ]]; then
+    osascript <<EOF >/dev/null
 tell application "Finder"
     tell disk "$VOLUME_NAME"
         open
@@ -80,6 +86,7 @@ tell application "Finder"
     end tell
 end tell
 EOF
+fi
 
 hdiutil detach "$DEVICE" >/dev/null
 DEVICE=""

@@ -1,91 +1,87 @@
 # MacFlow
 
-MacFlow is a macOS-native voice-to-text app built with Swift + SwiftUI using Apple Speech (`SFSpeechRecognizer` + `AVAudioEngine`).
+MacFlow is a macOS-native voice-to-text app built with Swift + SwiftUI on top of Apple Speech (`SFSpeechRecognizer` + `AVAudioEngine`).
 
-## Features (Simple)
+[![Release](https://img.shields.io/github/v/release/HiteshGorana/MacFlow)](https://github.com/HiteshGorana/MacFlow/releases)
+[![Stars](https://img.shields.io/github/stars/HiteshGorana/MacFlow?style=social)](https://github.com/HiteshGorana/MacFlow/stargazers)
 
-- Hold-to-talk dictation (press and hold trigger to speak).
-- Real-time partial transcript while you are speaking.
-- Final transcript commit when you release.
-- On-device speech recognition preference (privacy-first).
-- Single-session safety guards (no overlapping dictation sessions).
-- Accessibility-first text insertion into focused app.
-- Fallback insert/copy if direct insert fails.
-- Post-insert undo window for quick rollback.
-- Permission onboarding and recovery actions.
-- Error pipeline with retry/copy/open-settings shortcuts.
-- Global menu bar app with quick controls.
-- Voice waveform capsule during live dictation.
-- Menu bar status feedback and recent snippets.
-- Configurable settings with save-state feedback.
-- Light/Dark appearance setting (Dark default).
-- Input language and performance profile controls.
-- Local diagnostics (refresh/export/clear) for debugging.
-- Privacy baseline (local-first, no raw audio retention by default).
-- Performance baseline checks (latency, CPU, memory health states).
-- Quick Entry panel for manual draft/edit/insert.
-- Text Expander snippets (`:trigger` -> long text) with app filters.
+<p align="center">
+  <img src="assets/icons/AppIcon-1024.png" alt="MacFlow app icon" width="180" />
+</p>
+
+## Why MacFlow
+
+- Fast hold-to-talk dictation for everyday writing.
+- Local-first pipeline with on-device recognition preference.
+- Reliable insertion with Accessibility-first + fallback copy/insert.
+- Built for macOS only (no Electron, no cloud ASR dependency).
+
+## Core Features
+
+- Hold-to-talk dictation with real-time partial transcript.
+- Final transcript commit on trigger release.
+- Voice waveform capsule and menu bar runtime feedback.
+- Text Expander snippets (`:trigger` -> expansion).
 - Spoken Snippets (spoken phrase -> expanded final text).
-- Snippet search, enable/disable, edit/delete, and preview testing.
+- Post-insert undo window and recovery shortcuts.
+- Permission onboarding/recovery (Microphone, Speech, Accessibility, Input Monitoring).
+- Performance profiles + local diagnostics + privacy retention controls.
 
-## Requirements
+## Quick Start (Dev)
 
-- macOS 14+
-- Apple Silicon Mac (recommended baseline)
-- Xcode Command Line Tools (`xcode-select --install`)
-- Swift 6 toolchain (from current Xcode)
+```bash
+git clone git@github.com:HiteshGorana/MacFlow.git
+cd MacFlow
+./scripts/run-dev-app-bundle.sh
+```
 
-## Install & Run (Local Dev)
-
-1. Clone and enter the repo:
-   ```bash
-   git clone git@github.com:HiteshGorana/MacFlow.git
-   cd MacFlow
-   ```
-2. Build and launch the app bundle:
-   ```bash
-   ./scripts/run-dev-app-bundle.sh
-   ```
-   Optional release build:
-   ```bash
-   ./scripts/run-dev-app-bundle.sh release
-   ```
-
-The app launches as a menu bar app (`Flow.app`) from `.build/`.
-
-## Install to /Applications
-
-Use this if you want stable launch behavior (including Launch at Login support).
+Optional release launch:
 
 ```bash
 ./scripts/run-dev-app-bundle.sh release
-ditto .build/Flow.app /Applications/Flow.app
-open -a Flow
 ```
 
-## Create a Drag-to-Applications Installer (DMG)
+## Install to Applications
 
-Create a styled installer window like a typical macOS app installer:
+```bash
+./scripts/run-dev-app-bundle.sh release
+ditto .build/MacFlow.app /Applications/MacFlow.app
+open -a MacFlow
+```
+
+## Create Drag-and-Drop DMG Installer
 
 ```bash
 ./scripts/create-installer-dmg.sh release
 ```
 
 Output:
-- `dist/Flow-Installer-release.dmg`
+- `dist/MacFlow-Installer-release.dmg`
 
-Open the DMG and drag `Flow.app` into `Applications`.
+Open the DMG and drag `MacFlow.app` into `Applications`.
 
-## First-Run Permissions
+## Releases
 
-Grant these when prompted:
+- Download builds from: <https://github.com/HiteshGorana/MacFlow/releases>
+- Pushing a tag like `v0.1.0` triggers GitHub Actions to publish a release with DMG.
+
+Create a new release tag:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+## Permissions
+
+Grant these on first run:
 
 - Microphone
 - Speech Recognition
-- Accessibility (for insertion)
-- Input Monitoring (required for Text Expander)
+- Accessibility
+- Input Monitoring (for Text Expander)
 
-If permission state gets stuck, reset and relaunch:
+If permission state gets stuck:
 
 ```bash
 tccutil reset Microphone com.flowapp.dev
@@ -93,8 +89,31 @@ tccutil reset SpeechRecognition com.flowapp.dev
 tccutil reset Accessibility com.flowapp.dev
 ```
 
+## Default Trigger
+
+- `cmd + shift + space` for hold-to-talk.
+
 ## Verify Build
 
 ```bash
 mkdir -p /tmp/swift-module-cache /tmp/swiftpm-cache && SWIFTPM_MODULECACHE_OVERRIDE=/tmp/swift-module-cache CLANG_MODULE_CACHE_PATH=/tmp/swift-module-cache swift test
 ```
+
+## Documentation
+
+- [AGENTS.md](AGENTS.md)
+- [Architecture](docs/architecture.md)
+- [Features](docs/features.md)
+- [UI/UX](docs/ui-ux.md)
+- [User Flow](docs/user-flow.md)
+- [Protocol](docs/protocol.md)
+
+## Help MacFlow Trend on GitHub
+
+If you want this repo to trend, these actions matter most:
+
+1. Star the repo and ask your team to star it.
+2. Share short product clips/screenshots on X/LinkedIn with repo link.
+3. Open high-quality issues and discussions (active repos rank better).
+4. Publish small, frequent releases with clear release notes.
+5. Add strong GitHub topics (`macos`, `swiftui`, `speech-to-text`, `dictation`, `productivity`).
